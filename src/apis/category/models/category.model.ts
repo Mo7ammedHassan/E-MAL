@@ -30,6 +30,13 @@ export const CategorySchema = new mongoose.Schema<ICategory>(
   },
 );
 
+CategorySchema.index({ slug: 1 }, { unique: true });
+CategorySchema.index(
+  { name: 1 },
+  { unique: true, collation: { locale: "en", strength: 2 } },
+);
+CategorySchema.index({ parentId: 1 });
+
 const Category = mongoose.model("Category", CategorySchema);
 
 export default Category;

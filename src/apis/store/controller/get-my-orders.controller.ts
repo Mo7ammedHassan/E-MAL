@@ -1,9 +1,10 @@
 import { NextFunction, Request, RequestHandler, Response } from "express";
 import { getMyOrders } from "../services/get-my-orders.service";
 import AppError from "../../../utils/app-error";
+import { parsePaginationQuery } from "../../../utils/pagination.util";
 
 /**
- * GET /stores/:storeId/manage/orders - Get orders for a store (owner/admin)
+ * GET /store/:storeId/manage/orders - Get orders for a store (owner/admin)
  */
 export const getMyOrdersHandler: RequestHandler = async (
   req: Request,
@@ -16,14 +17,15 @@ export const getMyOrdersHandler: RequestHandler = async (
     const storeIdParam = String(req.params.storeId || "");
     if (!storeIdParam) throw new AppError("Missing storeId", 400);
 
-    const orders = await getMyOrders(storeIdParam, userId, req.user?.role);
+    const { page, limit } = parsePaginationQuery(req.query);
+    const result = await getMyOrders(storeIdParam, userId, req.user?.role, {
+      page,
+      limit,
+    });
 
     res.status(200).json({
       status: "success",
-      data: {
-        orders,
-        total: orders.length,
-      },
+      data: result,
     });
   } catch (err: any) {
     next(err);

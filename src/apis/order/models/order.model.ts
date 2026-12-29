@@ -472,7 +472,9 @@ OrderSchema.pre("validate", function () {
 OrderSchema.index({ userId: 1, createdAt: -1 });
 OrderSchema.index({ "stores.storeId": 1, createdAt: -1 });
 OrderSchema.index({ orderStatus: 1, createdAt: -1 });
+OrderSchema.index({ orderStatus: 1, "delivery.status": 1, createdAt: -1 });
 OrderSchema.index({ "delivery.riderId": 1, "delivery.status": 1 });
+OrderSchema.index({ "delivery.riderId": 1, orderStatus: 1, createdAt: -1 });
 
 const Order = mongoose.model<IOrder>("Order", OrderSchema);
 

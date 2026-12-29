@@ -10,6 +10,7 @@ import {
   checkCategoryUsage,
 } from "../services/category.service";
 import { ObjectId } from "mongoose";
+import { parsePaginationQuery } from "../../../utils/pagination.util";
 import {
   ICreateCategory,
   IUpdateCategory,
@@ -25,14 +26,12 @@ export const listCategories: RequestHandler = async (
   next: NextFunction,
 ) => {
   try {
-    const categories = await getAllCategories();
+    const { page, limit } = parsePaginationQuery(req.query);
+    const result = await getAllCategories({ page, limit });
 
     res.status(200).json({
       status: "success",
-      data: {
-        categories,
-        total: categories.length,
-      },
+      data: result,
     });
   } catch (err: any) {
     next(err);

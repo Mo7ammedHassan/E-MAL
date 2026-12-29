@@ -4,8 +4,12 @@ import Store from "../../store/models/store.model";
 import { Product } from "../../products-and-variants/model/products-and-variants.model";
 import AppError from "../../../utils/app-error";
 import createSlugFromName from "../../../utils/create-slug-from-name";
-import { escapeRegex } from "../../../utils/escape-regex.util";
 import { mapCategoryResponse } from "../../../utils/response-mappers";
+import {
+  buildPaginationMeta,
+  PaginationInput,
+  resolvePagination,
+} from "../../../utils/pagination.util";
 import {
   ICreateCategory,
   IUpdateCategory,
@@ -47,14 +51,26 @@ const assertNoCategoryCycle = async (
 };
 
 /**
- * Get all categories sorted alphabetically
+ * Get all categories sorted alphabetically with bounded pagination
  */
-export const getAllCategories = async () => {
-  const categories = await Category.find()
-    .populate("parentId", "name slug")
-    .sort({ name: 1 })
-    .lean();
-  return categories.map(mapCategoryResponse);
+export const getAllCategories = async (pagination?: PaginationInput) => {
+  const { page, limit, skip } = resolvePagination(pagination);
+
+  const [categories, total] = await Promise.all([
+    Category.find()
+      .collation({ locale: "en", strength: 2 })
+      .populate("parentId", "name slug")
+      .sort({ name: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Category.countDocuments(),
+  ]);
+
+  return {
+    categories: categories.map(mapCategoryResponse),
+    ...buildPaginationMeta(total, page, limit),
+  };
 };
 
 /**
@@ -78,11 +94,11 @@ export const getCategoryById = async (categoryId: ObjectId | string) => {
 export const createNewCategory = async (data: ICreateCategory) => {
   const trimmedName = data.name.trim();
   const existingCategory = await Category.findOne({
-    name: new RegExp(`^${escapeRegex(trimmedName)}$`, "i"),
-  });
+    name: trimmedName,
+  }).collation({ locale: "en", strength: 2 });
 
   if (existingCategory) {
-    throw new AppError("Category with this name already exists", 400);
+    throw new AppError("Category with this name already exists", 409);
   }
 
   if (data.parentId) {
@@ -95,6 +111,11 @@ export const createNewCategory = async (data: ICreateCategory) => {
   const slug = createSlugFromName(trimmedName);
   if (!slug) {
     throw new AppError("Invalid category name for slug generation", 400);
+  }
+
+  const existingSlug = await Category.findOne({ slug }).lean();
+  if (existingSlug) {
+    throw new AppError("Category with this slug already exists", 409);
   }
 
   const category = await Category.create({
@@ -123,17 +144,25 @@ export const updateCategory = async (
     const trimmedName = data.name.trim();
     if (trimmedName !== category.name) {
       const existingCategory = await Category.findOne({
-        name: new RegExp(`^${escapeRegex(trimmedName)}$`, "i"),
+        name: trimmedName,
         _id: { $ne: category._id },
-      } as any);
+      } as any).collation({ locale: "en", strength: 2 });
 
       if (existingCategory) {
-        throw new AppError("Category with this name already exists", 400);
+        throw new AppError("Category with this name already exists", 409);
       }
 
       const nextSlug = createSlugFromName(trimmedName);
       if (!nextSlug) {
         throw new AppError("Invalid category name for slug generation", 400);
+      }
+
+      const existingSlug = await Category.findOne({
+        slug: nextSlug,
+        _id: { $ne: category._id },
+      } as any).lean();
+      if (existingSlug) {
+        throw new AppError("Category with this slug already exists", 409);
       }
 
       category.name = trimmedName;

@@ -15,7 +15,14 @@ const createNewStore = async (data: ICreateStore) => {
 
   const ownerId = user._id;
 
-  const existingStore = await Store.findOne({ name: data.name });
+  const trimmedName = data.name.trim();
+  const existingStore = await Store.findOne({
+    name: trimmedName,
+    deletedAt: { $type: "null" },
+  } as any).collation({
+    locale: "en",
+    strength: 2,
+  });
 
   if (existingStore) {
     throw new AppError("Store with this name already exists", 400);
@@ -38,11 +45,15 @@ const createNewStore = async (data: ICreateStore) => {
   }
 
   if (data.categoryName) {
-    category = await Category.findOne({ name: data.categoryName });
+    const trimmedCategoryName = data.categoryName.trim();
+    category = await Category.findOne({ name: trimmedCategoryName }).collation({
+      locale: "en",
+      strength: 2,
+    });
 
     if (!category) {
       category = (await createNewCategory({
-        name: data.categoryName,
+        name: trimmedCategoryName,
       })) as unknown as ICategory;
     }
 
@@ -50,7 +61,7 @@ const createNewStore = async (data: ICreateStore) => {
   }
 
   const store = await Store.create({
-    name: data.name,
+    name: trimmedName,
     ownerId,
     ...(data.logo && { logo: data.logo }),
     categoryId: data.categoryId,

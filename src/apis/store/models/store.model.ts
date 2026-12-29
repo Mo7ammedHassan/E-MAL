@@ -60,6 +60,19 @@ const StoreSchema = new mongoose.Schema<IStore>(
   },
 );
 
+StoreSchema.index({ ownerId: 1, deletedAt: 1 });
+StoreSchema.index({ categoryId: 1, isActive: 1, deletedAt: 1 });
+StoreSchema.index({ isActive: 1, deletedAt: 1, name: 1 });
+StoreSchema.index({ deletedAt: 1, name: 1 });
+StoreSchema.index(
+  { name: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { deletedAt: { $type: "null" } },
+    collation: { locale: "en", strength: 2 },
+  },
+);
+
 StoreSchema.pre(/^find/, async function (this: Query<IStore, IStore[]>) {
   this.where({ deletedAt: null });
 });

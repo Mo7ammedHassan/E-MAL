@@ -47,12 +47,24 @@ export const getUserWishList = async (userId: ObjectId | string) => {
     .lean();
 
   if (!list) {
-    const created = await WishList.create({ userId: uid, items: [] } as any);
-    list = await WishList.findById(created._id)
-      .populate("userId", "name email")
-      .populate("items.productId", "name slug images")
-      .populate("items.storeId", "name logo")
-      .lean();
+    try {
+      list = await WishList.findOneAndUpdate(
+        { userId: uid } as any,
+        { $setOnInsert: { userId: uid, items: [] } },
+        { upsert: true, returnDocument: "after" },
+      )
+        .populate("userId", "name email")
+        .populate("items.productId", "name slug images")
+        .populate("items.storeId", "name logo")
+        .lean();
+    } catch (err: any) {
+      if (err?.code !== 11000) throw err;
+      list = await WishList.findOne({ userId: uid } as any)
+        .populate("userId", "name email")
+        .populate("items.productId", "name slug images")
+        .populate("items.storeId", "name logo")
+        .lean();
+    }
   }
 
   await attachWishListPricing(list);

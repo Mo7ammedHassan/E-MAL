@@ -11,6 +11,18 @@ interface AddCartItemParams {
   quantity?: number;
 }
 
+const ensureCartExists = async (uid: any) => {
+  try {
+    await Cart.findOneAndUpdate(
+      { userId: uid } as any,
+      { $setOnInsert: { userId: uid, items: [] } },
+      { upsert: true, returnDocument: "after" },
+    );
+  } catch (err: any) {
+    if (err?.code !== 11000) throw err;
+  }
+};
+
 export const addItemToCart = async (params: AddCartItemParams) => {
   const { userId, variantId, quantity = 1 } = params;
   if (!Number.isInteger(quantity) || quantity < 1) {
@@ -26,42 +38,53 @@ export const addItemToCart = async (params: AddCartItemParams) => {
   const uid = toObjectId(String(userId), "userId");
   const { productId, storeId, vid } = await findActiveVariant(variantId);
 
-  const cart: any = await Cart.findOne({ userId: uid } as any);
-  if (!cart) {
-    return Cart.create({
+  await ensureCartExists(uid);
+
+  // Attempt atomic increment if variant already exists and stays within cap.
+  const tryIncrement = () =>
+    Cart.findOneAndUpdate(
+      {
+        userId: uid,
+        items: {
+          $elemMatch: {
+            variantId: vid,
+            quantity: { $lte: MAX_CART_ITEM_QUANTITY - quantity },
+          },
+        },
+      } as any,
+      { $inc: { "items.$.quantity": quantity } },
+      { returnDocument: "after" },
+    );
+
+  const incremented = await tryIncrement();
+  if (incremented) return incremented;
+
+  // Attempt atomic push only if variant is not already present.
+  const pushed = await Cart.findOneAndUpdate(
+    {
       userId: uid,
-      items: [
-        {
+      "items.variantId": { $ne: vid },
+    } as any,
+    {
+      $push: {
+        items: {
           productId,
           variantId: vid,
           storeId,
           quantity,
         },
-      ],
-    } as any);
-  }
-
-  const existing = cart.items.find(
-    (i: any) => i.variantId?.toString() === vid.toString(),
+      },
+    },
+    { returnDocument: "after" },
   );
-  if (existing) {
-    const nextQty = existing.quantity + quantity;
-    if (nextQty > MAX_CART_ITEM_QUANTITY) {
-      throw new AppError(
-        `Maximum quantity per item is ${MAX_CART_ITEM_QUANTITY}`,
-        400,
-      );
-    }
-    existing.quantity = nextQty;
-  } else {
-    cart.items.push({
-      productId,
-      variantId: vid,
-      storeId,
-      quantity,
-    });
-  }
+  if (pushed) return pushed;
 
-  await cart.save();
-  return cart;
+  // Another concurrent request pushed the variant between our checks; retry increment once.
+  const retried = await tryIncrement();
+  if (retried) return retried;
+
+  throw new AppError(
+    `Maximum quantity per item is ${MAX_CART_ITEM_QUANTITY}`,
+    400,
+  );
 };

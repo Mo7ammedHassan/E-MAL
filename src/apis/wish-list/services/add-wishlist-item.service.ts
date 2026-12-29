@@ -8,27 +8,39 @@ interface AddWishItemParams {
   variantId: ObjectId | string;
 }
 
+const ensureWishListExists = async (uid: any) => {
+  try {
+    await WishList.findOneAndUpdate(
+      { userId: uid } as any,
+      { $setOnInsert: { userId: uid, items: [] } },
+      { upsert: true, returnDocument: "after" },
+    );
+  } catch (err: any) {
+    if (err?.code !== 11000) throw err;
+  }
+};
+
 export const addItemToWishList = async (params: AddWishItemParams) => {
   const { userId, variantId } = params;
   const uid = toObjectId(String(userId), "userId");
   const { productId, storeId, vid } = await findActiveVariant(variantId);
 
-  const list: any = await WishList.findOne({ userId: uid } as any);
-  if (!list) {
-    return WishList.create({
+  await ensureWishListExists(uid);
+
+  const pushed = await WishList.findOneAndUpdate(
+    {
       userId: uid,
-      items: [{ productId, variantId: vid, storeId }],
-    } as any);
-  }
-
-  const exists = list.items.find(
-    (i: any) => i.variantId?.toString() === vid.toString(),
+      "items.variantId": { $ne: vid },
+    } as any,
+    {
+      $push: {
+        items: { productId, variantId: vid, storeId },
+      },
+    },
+    { returnDocument: "after" },
   );
-  if (exists) {
-    return list;
-  }
 
-  list.items.push({ productId, variantId: vid, storeId });
-  await list.save();
-  return list;
+  if (pushed) return pushed;
+
+  return WishList.findOne({ userId: uid } as any);
 };

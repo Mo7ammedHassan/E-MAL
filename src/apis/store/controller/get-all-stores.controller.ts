@@ -4,11 +4,13 @@ import {
   getAllStoresAdmin,
 } from "../services/get-all-stores.service";
 import { Role } from "../../auth/models/user.model";
+import AppError from "../../../utils/app-error";
+import { parsePaginationQuery } from "../../../utils/pagination.util";
 
 /**
- * GET /stores - Get all stores
+ * GET /store & GET /store/admin - Get all stores with bounded pagination
  * Users see only active stores
- * Admin can filter by status
+ * Admin can filter by status (?active=true|false)
  */
 export const listAllStores: RequestHandler = async (
   req: Request,
@@ -17,32 +19,41 @@ export const listAllStores: RequestHandler = async (
 ) => {
   try {
     const user = req.user;
-    let stores;
-    let total;
+    const { page, limit } = parsePaginationQuery(req.query);
 
-
+    let result;
     if (user && user.role === Role.ADMIN) {
-      // Admin can filter by status
-      const filterByActive = req.query.active as string;
+      const rawActive = req.query.active;
       let filter: boolean | undefined = undefined;
 
-      if (filterByActive === "true") filter = true;
-      else if (filterByActive === "false") filter = false;
+      if (rawActive !== undefined) {
+        if (typeof rawActive !== "string") {
+          throw new AppError(
+            "Invalid active query parameter. Expected 'true' or 'false'",
+            400,
+          );
+        }
+        const trimmed = rawActive.trim();
+        if (trimmed === "true") {
+          filter = true;
+        } else if (trimmed === "false") {
+          filter = false;
+        } else if (trimmed !== "") {
+          throw new AppError(
+            "Invalid active query parameter. Expected 'true' or 'false'",
+            400,
+          );
+        }
+      }
 
-      stores = await getAllStoresAdmin(filter);
+      result = await getAllStoresAdmin(filter, { page, limit });
     } else {
-      // Users only see active stores
-      stores = await getAllActiveStores();
+      result = await getAllActiveStores({ page, limit });
     }
-
-    total = stores.length;
 
     res.status(200).json({
       status: "success",
-      data: {
-        stores,
-        total,
-      },
+      data: result,
     });
   } catch (err: any) {
     next(err);

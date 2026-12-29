@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response, RequestHandler } from "express";
 import AppError from "../../../utils/app-error";
+import { parsePaginationQuery } from "../../../utils/pagination.util";
 import { getDeliveryOrders } from "../services/get-delivery-orders.service";
 
 export const getDeliveryOrdersHandler: RequestHandler = async (
@@ -12,13 +13,11 @@ export const getDeliveryOrdersHandler: RequestHandler = async (
     const role = req.user?.role;
     if (!userId || !role) throw new AppError("Unauthorized", 401);
 
-    const orders = await getDeliveryOrders(userId, role as any);
+    const { page, limit } = parsePaginationQuery(req.query);
+    const result = await getDeliveryOrders(userId, role as any, { page, limit });
     res.status(200).json({
       status: "success",
-      data: {
-        orders,
-        total: orders.length,
-      },
+      data: result,
     });
   } catch (err: any) {
     next(err);

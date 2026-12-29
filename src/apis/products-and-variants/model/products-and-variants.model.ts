@@ -124,6 +124,17 @@ productSchema.index({
   "variants.attributes.value":1
 })
 
+productSchema.index({ storeId: 1, isActive: 1, createdAt: -1 })
+
+productSchema.index({ isActive: 1, createdAt: -1 })
+
+productSchema.index({ "variants._id": 1, isActive: 1 })
+
+productSchema.index(
+  { name: "text", description: "text" },
+  { default_language: "none", weights: { name: 5, description: 1 } }
+)
+
 
 /* ---------------- MODEL ---------------- */
 

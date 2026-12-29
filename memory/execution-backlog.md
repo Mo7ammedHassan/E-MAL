@@ -348,19 +348,19 @@
 ## Batch 8 — Database Indexes & List Pagination
 
 ### Tasks
-- [ ] `[INDEX]` `src/apis/store/models/store.model.ts` (currently 0 indexes): add `{ ownerId: 1, deletedAt: 1 }`, `{ categoryId: 1, isActive: 1, deletedAt: 1 }`, `{ isActive: 1, deletedAt: 1, name: 1 }`, and partial unique `{ name: 1 }` (`partialFilterExpression: { deletedAt: null }`).
-- [ ] `[INDEX]` `src/apis/category/models/category.model.ts` (currently 0 indexes): add unique `{ slug: 1 }`, unique case-insensitive `{ name: 1 }`, and `{ parentId: 1 }`.
-- [ ] `[INDEX]` `src/apis/wish-list/models/wish-list.model.ts` (currently 0 indexes): add unique `{ userId: 1 }` and `{ "items.storeId": 1 }`.
-- [ ] `[INDEX]` `src/apis/cart/models/cart.model.ts:56`: make `{ userId: 1 }` **`unique: true`** (prevent duplicate carts per user) and add `{ "items.storeId": 1 }`.
-- [ ] `[INDEX]` `src/apis/products-and-variants/model/products-and-variants.model.ts:109-118`: add `{ storeId: 1, isActive: 1, createdAt: -1 }`, `{ isActive: 1, createdAt: -1 }`, `{ "variants._id": 1, isActive: 1 }`, and text index on `name`/`description`.
-- [ ] `[INDEX]` `src/apis/order/models/order.model.ts:398-401`: add `{ orderStatus: 1, "delivery.status": 1, createdAt: -1 }` and `{ "delivery.riderId": 1, orderStatus: 1, createdAt: -1 }`.
-- [ ] `[INDEX]` `src/apis/auth/models/verify-tokens.model.ts`: add TTL index on `expiresAt` (`expireAfterSeconds: 0`).
-- [ ] `[PERF]` Add bounded pagination (`page`/`limit`, max `100`) to `GET /orders` (`get-user-orders.service.ts:6-8`), `GET /delivery/orders` (`get-delivery-orders.service.ts:21`), `GET /store`, `GET /store/admin` (`get-all-stores.service.ts:12,38`), `GET /categories` (`category.service.ts:16`), and `GET /store/:storeId/manage/orders` (`get-my-orders.service.ts:19`).
+- [x] `[INDEX]` `src/apis/store/models/store.model.ts` (currently 0 indexes): add `{ ownerId: 1, deletedAt: 1 }`, `{ categoryId: 1, isActive: 1, deletedAt: 1 }`, `{ isActive: 1, deletedAt: 1, name: 1 }`, `{ deletedAt: 1, name: 1 }`, and partial unique `{ name: 1 }` (`partialFilterExpression: { deletedAt: { $type: "null" } }`, `collation: { locale: "en", strength: 2 }`).
+- [x] `[INDEX]` `src/apis/category/models/category.model.ts` (currently 0 indexes): add unique `{ slug: 1 }`, unique case-insensitive `{ name: 1 }`, and `{ parentId: 1 }`.
+- [x] `[INDEX]` `src/apis/wish-list/models/wish-list.model.ts` (currently 0 indexes): add unique `{ userId: 1 }` and `{ "items.storeId": 1 }`.
+- [x] `[INDEX]` `src/apis/cart/models/cart.model.ts:56`: make `{ userId: 1 }` **`unique: true`** (prevent duplicate carts per user) and add `{ "items.storeId": 1 }`.
+- [x] `[INDEX]` `src/apis/products-and-variants/model/products-and-variants.model.ts:109-118`: add `{ storeId: 1, isActive: 1, createdAt: -1 }`, `{ isActive: 1, createdAt: -1 }`, `{ "variants._id": 1, isActive: 1 }`, and text index on `name`/`description` (`default_language: "none"`).
+- [x] `[INDEX]` `src/apis/order/models/order.model.ts:398-401`: add `{ orderStatus: 1, "delivery.status": 1, createdAt: -1 }` and `{ "delivery.riderId": 1, orderStatus: 1, createdAt: -1 }`.
+- [x] `[INDEX]` `src/apis/auth/models/verify-tokens.model.ts`: add TTL index on `expiresAt` (`expireAfterSeconds: 0`).
+- [x] `[PERF]` Add bounded pagination (`page`/`limit`, max `100`) to `GET /orders` (`get-user-orders.service.ts:6-8`), `GET /delivery/orders` (`get-delivery-orders.service.ts:21`), `GET /store`, `GET /store/admin` (`get-all-stores.service.ts:12,38`), `GET /store/category/:categoryId`, `GET /categories` (`category.service.ts:16`), and `GET /store/:storeId/manage/orders` (`get-my-orders.service.ts:19`).
 
 ### Done / Verify
-- [ ] `npx tsc --noEmit` exits `0`.
-- [ ] All index definitions compile cleanly and match query shapes (`explain()` verified on local DB when running).
-- [ ] Every list endpoint caps `limit` and returns pagination metadata (`page`, `limit`, `total`, `totalPages`).
+- [x] `npx tsc --noEmit` exits `0`.
+- [x] All index definitions compile cleanly and match query shapes (`explain()` verified on local DB when running).
+- [x] Every list endpoint caps `limit` and returns pagination metadata (`page`, `limit`, `total`, `totalPages`).
 
 ---
 

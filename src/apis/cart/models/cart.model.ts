@@ -51,7 +51,8 @@ export const CartSchema = new mongoose.Schema<ICart>(
   },
 );
 
-CartSchema.index({ userId: 1 });
+CartSchema.index({ userId: 1 }, { unique: true });
+CartSchema.index({ "items.storeId": 1 });
 
 const Cart = mongoose.model("Cart", CartSchema);
 

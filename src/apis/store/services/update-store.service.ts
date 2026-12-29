@@ -31,14 +31,16 @@ export const updateMyStore = async (
   }
 
   if (updateData.name) {
+    const trimmedName = updateData.name.trim();
     const existingStore = await Store.findOne({
-      name: updateData.name,
+      name: trimmedName,
+      deletedAt: { $type: "null" },
       _id: { $ne: store._id },
-    });
+    } as any).collation({ locale: "en", strength: 2 });
     if (existingStore) {
       throw new AppError("Store name already exists", 400);
     }
-    store.name = updateData.name;
+    store.name = trimmedName;
   }
 
   if (updateData.logo !== undefined) {

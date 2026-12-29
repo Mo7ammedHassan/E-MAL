@@ -14,12 +14,24 @@ export const getUserCart = async (userId: ObjectId | string) => {
     .lean();
 
   if (!cart) {
-    const created = await Cart.create({ userId: id, items: [] } as any);
-    cart = await Cart.findById(created._id)
-      .populate("userId", "name email")
-      .populate("items.productId", "name slug images")
-      .populate("items.storeId", "name logo")
-      .lean();
+    try {
+      cart = await Cart.findOneAndUpdate(
+        { userId: id } as any,
+        { $setOnInsert: { userId: id, items: [] } },
+        { upsert: true, returnDocument: "after" },
+      )
+        .populate("userId", "name email")
+        .populate("items.productId", "name slug images")
+        .populate("items.storeId", "name logo")
+        .lean();
+    } catch (err: any) {
+      if (err?.code !== 11000) throw err;
+      cart = await Cart.findOne({ userId: id } as any)
+        .populate("userId", "name email")
+        .populate("items.productId", "name slug images")
+        .populate("items.storeId", "name logo")
+        .lean();
+    }
   }
 
   await attachCartPricing(cart);

@@ -57,6 +57,7 @@ export const VerifyTokensSchema = new mongoose.Schema<IVerifyTokens>(
 );
 
 VerifyTokensSchema.index({ userId: 1, type: 1, used: 1 });
+VerifyTokensSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const VerifyTokens = mongoose.model("VerifyTokens", VerifyTokensSchema);
 

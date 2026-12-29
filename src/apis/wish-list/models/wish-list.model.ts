@@ -49,6 +49,9 @@ const WishListSchema = new mongoose.Schema<IWishList>(
   },
 );
 
+WishListSchema.index({ userId: 1 }, { unique: true });
+WishListSchema.index({ "items.storeId": 1 });
+
 const WishList = mongoose.model("WishList", WishListSchema);
 
 export default WishList;
