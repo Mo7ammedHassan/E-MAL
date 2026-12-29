@@ -8,7 +8,7 @@ import { decorateProductPricing } from "./shared/decorate-product-pricing.util";
 import { ensureStoreForOwner } from "./shared/ensure-store-for-owner.util";
 import { normalizeVariant } from "./shared/normalize-variant.util";
 import { normalizeVariantsForUpdate } from "./shared/normalize-variants-for-update.util";
-import { toObjectId } from "./shared/to-object-id.util";
+import { toObjectId } from "../../../../utils/to-object-id.util";
 
 /**
  * Updates a store product with ownership checks and variant/default validation.

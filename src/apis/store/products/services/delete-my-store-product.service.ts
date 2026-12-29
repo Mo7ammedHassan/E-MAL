@@ -3,7 +3,7 @@ import AppError from "../../../../utils/app-error";
 import { Product } from "../../../products-and-variants/model/products-and-variants.model";
 import { decorateProductPricing } from "./shared/decorate-product-pricing.util";
 import { ensureStoreForOwner } from "./shared/ensure-store-for-owner.util";
-import { toObjectId } from "./shared/to-object-id.util";
+import { toObjectId } from "../../../../utils/to-object-id.util";
 
 /**
  * Soft-delete (deactivate) a store product.

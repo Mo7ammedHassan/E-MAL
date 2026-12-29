@@ -5,7 +5,7 @@ import AppError from "../utils/app-error";
 /**
  * Generic validation middleware
  * Works with:
- * - req.body
+ * - req.params
  * - Zod v4
  * - Global Error Handler
  */
@@ -15,7 +15,7 @@ const validate =
     try {
       const parsed = schema.parse(req.params);
 
-      // replace body with validated & sanitized data
+      // replace params with validated & sanitized data
       req.params = parsed as unknown as typeof req.params;
 
       next();

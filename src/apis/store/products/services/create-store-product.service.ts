@@ -7,7 +7,7 @@ import { CreateStoreProductInput } from "../validations/store-product.validation
 import { decorateProductPricing } from "./shared/decorate-product-pricing.util";
 import { ensureStoreForOwner } from "./shared/ensure-store-for-owner.util";
 import { normalizeVariantsForCreate } from "./shared/normalize-variants-for-create.util";
-import { toObjectId } from "./shared/to-object-id.util";
+import { toObjectId } from "../../../../utils/to-object-id.util";
 
 /**
  * Creates a product inside an owned store using storeId from request params.

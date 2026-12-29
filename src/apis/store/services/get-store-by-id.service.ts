@@ -2,7 +2,7 @@ import { mapStoreResponse } from "../../../utils/response-mappers";
 import Store from "../models/store.model";
 import { IStoreResponse } from "../types/store.types";
 import AppError from "../../../utils/app-error";
-import { toObjectId } from "../products/services/shared/to-object-id.util";
+import { toObjectId } from "../../../utils/to-object-id.util";
 
 const getStoreById = async (storeId: string): Promise<IStoreResponse> => {
   const sid = toObjectId(storeId, "storeId");

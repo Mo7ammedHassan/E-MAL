@@ -7,7 +7,7 @@ import {
   ORDER_NOTIFICATION_ENTITY_TYPES,
   OrderNotificationEventType,
 } from "../constants/order-notification.constants";
-import { toObjectId } from "../../store/products/services/shared/to-object-id.util";
+import { toObjectId } from "../../../utils/to-object-id.util";
 
 /**
  * Centralized handler for all order-related notifications

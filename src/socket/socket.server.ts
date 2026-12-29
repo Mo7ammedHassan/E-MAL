@@ -1,15 +1,13 @@
 import { Server as HttpServer } from "http";
 import { Server as IOServer } from "socket.io";
 import { verifyAuthToken } from "../utils/jwt-verification";
+import corsOptions from "../config/cors-options";
 
 let io: IOServer | null = null;
 
 export function initSocketServer(server: HttpServer) {
   io = new IOServer(server, {
-    cors: {
-      origin: true,
-      methods: ["GET", "POST"],
-    },
+    cors: corsOptions,
   });
 
   io.use((socket, next) => {

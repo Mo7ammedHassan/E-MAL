@@ -1,39 +1,105 @@
+import mongoose from "mongoose";
 import { CategoryRef, ProductRef, StoreRef, UserRef } from "../types/ref.types";
 
+const isObjectIdLike = (value: unknown): boolean => {
+  if (!value || typeof value !== "object") return false;
+  if (value instanceof mongoose.Types.ObjectId) return true;
+  return (value as { _bsontype?: string })._bsontype === "ObjectId";
+};
+
+const isPopulatedDoc = (value: unknown): boolean => {
+  if (!value || typeof value !== "object" || isObjectIdLike(value)) {
+    return false;
+  }
+  return (value as { _id?: unknown })._id !== undefined;
+};
+
+const toPlainObject = (doc: any): any => {
+  if (!doc || typeof doc !== "object" || isObjectIdLike(doc)) {
+    return doc;
+  }
+  if (typeof doc.toObject === "function") {
+    return doc.toObject();
+  }
+  return { ...doc };
+};
+
+const extractIdString = (value: any): string | null => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") return value;
+  if (isObjectIdLike(value)) return value.toString();
+  if (typeof value === "object" && value._id !== undefined) {
+    return extractIdString(value._id);
+  }
+  return String(value);
+};
+
+const mapRefField = (
+  target: any,
+  idKey: string,
+  refKey: string,
+  toRef: (value: any) => any,
+  includeRef: boolean,
+) => {
+  if (!Object.prototype.hasOwnProperty.call(target, idKey)) return;
+
+  const rawValue = target[idKey];
+  if (!includeRef) {
+    delete target[idKey];
+    return;
+  }
+
+  if (rawValue === null) {
+    target[refKey] = null;
+    delete target[idKey];
+    return;
+  }
+
+  if (isPopulatedDoc(rawValue)) {
+    target[refKey] = toRef(rawValue);
+    delete target[idKey];
+  }
+  // Unpopulated ObjectId or string: keep `*Id` intact rather than emitting `{}`.
+};
+
 export const toCategoryRef = (category: any): CategoryRef | null => {
-  if (!category || typeof category !== "object") return null;
+  if (!isPopulatedDoc(category)) return null;
+  const plain = toPlainObject(category);
   return {
-    _id: category._id,
-    name: category.name,
-    slug: category.slug,
+    _id: plain._id,
+    name: plain.name,
+    slug: plain.slug,
   };
 };
 
 export const toStoreRef = (store: any): StoreRef | null => {
-  if (!store || typeof store !== "object") return null;
+  if (!isPopulatedDoc(store)) return null;
+  const plain = toPlainObject(store);
   return {
-    _id: store._id,
-    name: store.name,
-    logo: store.logo,
+    _id: plain._id,
+    name: plain.name,
+    logo: plain.logo,
   };
 };
 
 export const toUserRef = (user: any): UserRef | null => {
-  if (!user || typeof user !== "object") return null;
+  if (!isPopulatedDoc(user)) return null;
+  const plain = toPlainObject(user);
   return {
-    _id: user._id,
-    name: user.name,
-    email: user.email,
+    _id: plain._id,
+    name: plain.name,
+    email: plain.email,
   };
 };
 
 export const toProductRef = (product: any): ProductRef | null => {
-  if (!product || typeof product !== "object") return null;
+  if (!isPopulatedDoc(product)) return null;
+  const plain = toPlainObject(product);
   return {
-    _id: product._id,
-    name: product.name,
-    slug: product.slug,
-    images: product.images,
+    _id: plain._id,
+    name: plain.name,
+    slug: plain.slug,
+    images: plain.images,
   };
 };
 
@@ -43,19 +109,10 @@ export const mapStoreResponse = (
 ) => {
   if (!store || typeof store !== "object") return store;
 
-  const next: any = { ...store };
+  const next: any = toPlainObject(store);
 
-  if (Object.prototype.hasOwnProperty.call(next, "categoryId")) {
-    next.category = toCategoryRef(next.categoryId);
-    delete next.categoryId;
-  }
-
-  if (Object.prototype.hasOwnProperty.call(next, "ownerId")) {
-    if (options.includeOwner) {
-      next.owner = toUserRef(next.ownerId);
-    }
-    delete next.ownerId;
-  }
+  mapRefField(next, "categoryId", "category", toCategoryRef, true);
+  mapRefField(next, "ownerId", "owner", toUserRef, Boolean(options.includeOwner));
 
   return next;
 };
@@ -66,21 +123,22 @@ export const mapProductResponse = (
 ) => {
   if (!product || typeof product !== "object") return product;
 
-  const next: any = { ...product };
+  const next: any = toPlainObject(product);
 
-  if (Object.prototype.hasOwnProperty.call(next, "categoryId")) {
-    if (options.includeCategory !== false) {
-      next.category = toCategoryRef(next.categoryId);
-    }
-    delete next.categoryId;
-  }
-
-  if (Object.prototype.hasOwnProperty.call(next, "storeId")) {
-    if (options.includeStore !== false) {
-      next.store = toStoreRef(next.storeId);
-    }
-    delete next.storeId;
-  }
+  mapRefField(
+    next,
+    "categoryId",
+    "category",
+    toCategoryRef,
+    options.includeCategory !== false,
+  );
+  mapRefField(
+    next,
+    "storeId",
+    "store",
+    toStoreRef,
+    options.includeStore !== false,
+  );
 
   return next;
 };
@@ -88,12 +146,9 @@ export const mapProductResponse = (
 export const mapCategoryResponse = (category: any) => {
   if (!category || typeof category !== "object") return category;
 
-  const next: any = { ...category };
+  const next: any = toPlainObject(category);
 
-  if (Object.prototype.hasOwnProperty.call(next, "parentId")) {
-    next.parent = toCategoryRef(next.parentId);
-    delete next.parentId;
-  }
+  mapRefField(next, "parentId", "parent", toCategoryRef, true);
 
   return next;
 };
@@ -101,7 +156,7 @@ export const mapCategoryResponse = (category: any) => {
 export const mapAddressResponse = (address: any) => {
   if (!address || typeof address !== "object") return address;
 
-  const next: any = { ...address };
+  const next: any = toPlainObject(address);
 
   if (Object.prototype.hasOwnProperty.call(next, "userId")) {
     delete next.userId;
@@ -111,17 +166,12 @@ export const mapAddressResponse = (address: any) => {
 };
 
 const mapItemProductStore = (item: any) => {
-  const next: any = { ...item };
+  if (!item || typeof item !== "object") return item;
 
-  if (Object.prototype.hasOwnProperty.call(next, "productId")) {
-    next.product = toProductRef(next.productId);
-    delete next.productId;
-  }
+  const next: any = toPlainObject(item);
 
-  if (Object.prototype.hasOwnProperty.call(next, "storeId")) {
-    next.store = toStoreRef(next.storeId);
-    delete next.storeId;
-  }
+  mapRefField(next, "productId", "product", toProductRef, true);
+  mapRefField(next, "storeId", "store", toStoreRef, true);
 
   return next;
 };
@@ -132,14 +182,9 @@ export const mapCartResponse = (
 ) => {
   if (!cart || typeof cart !== "object") return cart;
 
-  const next: any = { ...cart };
+  const next: any = toPlainObject(cart);
 
-  if (Object.prototype.hasOwnProperty.call(next, "userId")) {
-    if (options.includeUser) {
-      next.user = toUserRef(next.userId);
-    }
-    delete next.userId;
-  }
+  mapRefField(next, "userId", "user", toUserRef, Boolean(options.includeUser));
 
   if (Array.isArray(next.items)) {
     next.items = next.items.map(mapItemProductStore);
@@ -154,14 +199,9 @@ export const mapWishListResponse = (
 ) => {
   if (!list || typeof list !== "object") return list;
 
-  const next: any = { ...list };
+  const next: any = toPlainObject(list);
 
-  if (Object.prototype.hasOwnProperty.call(next, "userId")) {
-    if (options.includeUser) {
-      next.user = toUserRef(next.userId);
-    }
-    delete next.userId;
-  }
+  mapRefField(next, "userId", "user", toUserRef, Boolean(options.includeUser));
 
   if (Array.isArray(next.items)) {
     next.items = next.items.map(mapItemProductStore);
@@ -170,19 +210,32 @@ export const mapWishListResponse = (
   return next;
 };
 
+const mapOrderStoreEntry = (storeEntry: any) => {
+  if (!storeEntry || typeof storeEntry !== "object") return storeEntry;
+
+  const storeCopy: any = toPlainObject(storeEntry);
+
+  mapRefField(storeCopy, "storeId", "store", toStoreRef, true);
+
+  if (Array.isArray(storeCopy.items)) {
+    storeCopy.items = storeCopy.items.map(mapItemProductStore);
+  }
+
+  return storeCopy;
+};
+
 export const mapOrderResponse = (
   order: any,
   options: { includeUser?: boolean } = {},
 ) => {
   if (!order || typeof order !== "object") return order;
 
-  const next: any = { ...order };
+  const next: any = toPlainObject(order);
 
-  if (Object.prototype.hasOwnProperty.call(next, "userId")) {
-    if (options.includeUser) {
-      next.user = toUserRef(next.userId);
-    }
-    delete next.userId;
+  mapRefField(next, "userId", "user", toUserRef, Boolean(options.includeUser));
+
+  if (Array.isArray(next.stores)) {
+    next.stores = next.stores.map(mapOrderStoreEntry);
   }
 
   return next;
@@ -196,7 +249,8 @@ export const mapOrderResponse = (
 export const mapStoreOrderResponse = (order: any, storeId: any) => {
   if (!order || typeof order !== "object") return order;
 
-  const next: any = { ...order };
+  const next: any = toPlainObject(order);
+  const targetStoreId = extractIdString(storeId);
 
   // Remove global sensitive fields
   if (Object.prototype.hasOwnProperty.call(next, "orderStatus")) {
@@ -215,24 +269,29 @@ export const mapStoreOrderResponse = (order: any, storeId: any) => {
   // Remove user/buyer sensitive info
   if (Object.prototype.hasOwnProperty.call(next, "userId")) delete next.userId;
   if (Object.prototype.hasOwnProperty.call(next, "user")) delete next.user;
-  if (Object.prototype.hasOwnProperty.call(next, "buyerSnapshot"))
+  if (Object.prototype.hasOwnProperty.call(next, "buyerSnapshot")) {
     delete next.buyerSnapshot;
+  }
 
   // Remove delivery information entirely
-  if (Object.prototype.hasOwnProperty.call(next, "delivery"))
+  if (Object.prototype.hasOwnProperty.call(next, "delivery")) {
     delete next.delivery;
+  }
 
   // Ensure stores array contains only the matching store
+  if (!targetStoreId) {
+    next.stores = [];
+    if (Array.isArray(next.missingItems)) {
+      next.missingItems = [];
+    }
+    return next;
+  }
+
   if (Array.isArray(next.stores)) {
     next.stores = next.stores
-      .filter((s: any) => String(s.storeId) === String(storeId))
+      .filter((s: any) => extractIdString(s?.storeId) === targetStoreId)
       .map((s: any) => {
-        const storeCopy: any = { ...s };
-
-        // Keep only items related to this store and map product refs
-        if (Array.isArray(storeCopy.items)) {
-          storeCopy.items = storeCopy.items.map(mapItemProductStore);
-        }
+        const storeCopy: any = mapOrderStoreEntry(s);
 
         // Ensure subtotal exists and is a number
         if (typeof storeCopy.subtotal !== "number") {
@@ -253,7 +312,7 @@ export const mapStoreOrderResponse = (order: any, storeId: any) => {
   // Filter missingItems to this store only
   if (Array.isArray(next.missingItems)) {
     next.missingItems = next.missingItems.filter(
-      (mi: any) => String(mi.storeId) === String(storeId),
+      (mi: any) => extractIdString(mi?.storeId) === targetStoreId,
     );
   }
 
@@ -263,11 +322,29 @@ export const mapStoreOrderResponse = (order: any, storeId: any) => {
 export const mapProductCountArray = (items: any[]) => {
   if (!Array.isArray(items)) return items;
   return items.map((item) => {
-    const next: any = { ...item };
-    if (Object.prototype.hasOwnProperty.call(next, "productId")) {
-      next.product = toProductRef(next.productId);
-      delete next.productId;
-    }
+    const next: any = toPlainObject(item);
+    mapRefField(next, "productId", "product", toProductRef, true);
     return next;
   });
+};
+
+export const mapUserResponse = (user: any) => {
+  if (!user || typeof user !== "object") return user;
+
+  const next: any = toPlainObject(user);
+  delete next.hashPassword;
+  delete next.password;
+  delete next.__v;
+  delete next.deletedAt;
+
+  return next;
+};
+
+export const mapNotificationResponse = (notification: any) => {
+  if (!notification || typeof notification !== "object") return notification;
+
+  const next: any = toPlainObject(notification);
+  delete next.__v;
+
+  return next;
 };

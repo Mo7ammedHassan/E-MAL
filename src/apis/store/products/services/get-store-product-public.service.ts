@@ -2,7 +2,7 @@ import AppError from "../../../../utils/app-error";
 import { Product } from "../../../products-and-variants/model/products-and-variants.model";
 import { decorateProductPricing } from "./shared/decorate-product-pricing.util";
 import { ensureStoreForPublic } from "./shared/ensure-store-for-public.util";
-import { toObjectId } from "./shared/to-object-id.util";
+import { toObjectId } from "../../../../utils/to-object-id.util";
 import { mapProductResponse } from "../../../../utils/response-mappers";
 
 /**

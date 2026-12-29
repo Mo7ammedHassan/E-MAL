@@ -2,7 +2,7 @@ import { ObjectId } from "mongoose";
 import Order from "../../order/models/order.model";
 import AppError from "../../../utils/app-error";
 import { ensureStoreForOwner } from "../products/services/shared/ensure-store-for-owner.util";
-import { toObjectId } from "../products/services/shared/to-object-id.util";
+import { toObjectId } from "../../../utils/to-object-id.util";
 import {
   mapOrderResponse,
   mapStoreOrderResponse,

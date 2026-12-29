@@ -1,7 +1,7 @@
 import Notification from "../model/notification.model";
 import AppError from "../../../utils/app-error";
 import { INotification } from "../types/notification.types";
-import { toObjectId } from "../../store/products/services/shared/to-object-id.util";
+import { toObjectId } from "../../../utils/to-object-id.util";
 
 export async function markAsRead(
   userId: string,

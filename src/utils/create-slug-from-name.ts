@@ -1,11 +1,14 @@
-function createSlugFromName(name:string) {
+function createSlugFromName(name: string): string {
   return name
-    .toString()               // تأكد إنه string
-    .toLowerCase()            // حروف صغيرة
-    .trim()                   // إزالة مسافات البداية والنهاية
-    .replace(/\s+/g, '-')     // المسافات → -
-    .replace(/[^a-z0-9-]/g, '') // احتفظ بحروف إنجليزية + أرقام + -
-    .replace(/-+/g, '-')      // --- → -
-    .replace(/^-+|-+$/g, ''); // إزالة - من البداية والنهاية
+    .toString()
+    .normalize("NFKC")
+    .toLowerCase()
+    .trim()
+    .replace(/\u0640/g, "")
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^\p{L}\p{N}-]+/gu, "")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
-export default createSlugFromName
+
+export default createSlugFromName;

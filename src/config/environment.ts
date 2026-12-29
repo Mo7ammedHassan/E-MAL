@@ -26,6 +26,28 @@ const BCRYPT_SALT = +(process.env.BCRYPT_SALT || 10);
 
 const NODE_ENV = process.env.NODE_ENV || "development";
 
+const CORS_ORIGINS = (
+  process.env.CORS_ORIGINS || "http://localhost:3000,http://localhost:5173"
+)
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+const parseTrustProxy = (raw?: string): boolean | number | string => {
+  if (!raw || raw.trim() === "") {
+    return NODE_ENV === "production" ? 1 : false;
+  }
+  const normalized = raw.trim().toLowerCase();
+  // Map "true" to 1 hop so express-rate-limit v8 does not throw ERR_ERL_PERMISSIVE_TRUST_PROXY.
+  if (normalized === "true") return 1;
+  if (normalized === "false") return false;
+  const asNumber = Number(normalized);
+  if (Number.isInteger(asNumber) && asNumber >= 0) return asNumber;
+  return raw.trim();
+};
+
+const TRUST_PROXY = parseTrustProxy(process.env.TRUST_PROXY);
+
 const EMAIL_HOST = process.env.EMAIL_HOST;
 
 const EMAIL_USER = process.env.EMAIL_USER;
@@ -45,6 +67,8 @@ const environment = {
   REFRESH_TOKEN_EXPIRES,
   BCRYPT_SALT,
   NODE_ENV,
+  CORS_ORIGINS,
+  TRUST_PROXY,
   REFRESH_TOKEN_EXPIRES_STRING,
   TOKEN_EXPIRES_STRING,
   EMAIL_HOST,

@@ -44,8 +44,7 @@ authRouter.post(
 );
 authRouter.post(
   "/reset-password/:token",
-  // validate with quickValidate middleware
-   validate(resetPasswordSchema), 
+  validate(resetPasswordSchema),
   resetPassword,
 );
 

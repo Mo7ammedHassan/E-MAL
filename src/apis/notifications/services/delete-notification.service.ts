@@ -1,6 +1,6 @@
 import Notification from "../model/notification.model";
 import AppError from "../../../utils/app-error";
-import { toObjectId } from "../../store/products/services/shared/to-object-id.util";
+import { toObjectId } from "../../../utils/to-object-id.util";
 
 export async function deleteNotification(
   userId: string,

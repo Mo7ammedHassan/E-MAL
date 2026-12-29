@@ -1,6 +1,8 @@
 import express from "express";
 import { createServer } from "http";
+import cors from "cors";
 import environment from "./config/environment";
+import corsOptions from "./config/cors-options";
 import connectDB from "./db-connect";
 import xss from "./middlewares/xss";
 import helmet from "helmet";
@@ -8,7 +10,7 @@ import authRouter from "./apis/auth/router/auth.route";
 import categoryRouter from "./apis/category/router/category.route";
 import cookieParser from "cookie-parser";
 import globalErrorHandler from "./middlewares/global-error-handling.middleware";
-import { quickValidate } from "./middlewares/quick-validate.middleware";
+import AppError from "./utils/app-error";
 import storeRouter from "./apis/store/router/store.router";
 import cartRouter from "./apis/cart/router/cart.router";
 import wishRouter from "./apis/wish-list/router/wish-list.router";
@@ -23,11 +25,12 @@ import swaggerDocs from "./config/swagger-docs";
 import userRouter from "./apis/user/router/user.router";
 
 const app = express();
-app.use(express.json());
+app.set("trust proxy", environment.TRUST_PROXY);
+app.use(cors(corsOptions));
+app.use(helmet());
+app.use(express.json({ limit: "100kb" }));
 app.use(cookieParser());
 app.use(xss);
-app.use(helmet());
-app.use(quickValidate);
 app.use("/auth", authRouter);
 app.use("/user", userRouter);
 app.use("/categories", categoryRouter);
@@ -43,6 +46,9 @@ app.use("/notifications", notificationRouter);
 if (environment.NODE_ENV !== "production") {
   swaggerDocs(app);
 }
+app.use((req, _res, next) => {
+  next(new AppError(`Route not found: ${req.method} ${req.originalUrl}`, 404));
+});
 app.use(globalErrorHandler);
 
 const server = createServer(app);

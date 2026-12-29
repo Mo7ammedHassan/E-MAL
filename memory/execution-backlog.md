@@ -31,7 +31,7 @@
 | Batch | Part | Scope | Priority | Status |
 |---|---|---|---|---|
 | Batch 1 | Part 1 — Existing Code | Repo Hygiene, Build Config, Swagger Scrub & Git Baseline | P0 | `[x] Done` |
-| Batch 2 | Part 1 — Existing Code | Core Express 5 Middleware, Error Handling, CORS, Slugs & Response Mappers | P0 | `[ ] Pending` |
+| Batch 2 | Part 1 — Existing Code | Core Express 5 Middleware, Error Handling, CORS, Slugs & Response Mappers | P0 | `[x] Done` |
 | Batch 3 | Part 1 — Existing Code | Auth, Sessions, Passwords & Account Security | P0 | `[ ] Pending` |
 | Batch 4 | Part 1 — Existing Code | Notifications & Socket.IO Fixes | P0 | `[ ] Pending` |
 | Batch 5 | Part 1 — Existing Code | Store, Products & Categories Fixes | P0 | `[ ] Pending` |
@@ -98,36 +98,36 @@
 ## Batch 2 — Core Express 5 Middleware, Error Handling, CORS, Slugs & Response Mappers
 
 ### Tasks
-- [ ] `[SEC-HIGH]` Add explicit `CORS_ORIGINS` allowlist in `src/config/environment.ts` and configure CORS on both Express (`src/app.ts`, with `credentials: true` for refresh cookies) and Socket.IO (`src/socket/socket.server.ts:9-12` — replace `origin: true`).
-- [ ] `[SEC-HIGH]` Configure `app.set("trust proxy", ...)` in `src/app.ts` so `req.ip` resolves accurately behind reverse proxies (needed for rate limiters and `LoginSession.ip`).
-- [ ] `[HYGIENE]` Add explicit JSON body size limit (`express.json({ limit: "..." })`) and a 404 fallback handler before `globalErrorHandler` in `src/app.ts`.
-- [ ] `[SEC-HIGH]` Fix `src/middlewares/xss.ts:4-20` (mounted at `src/app.ts:29`):
+- [x] `[SEC-HIGH]` Add explicit `CORS_ORIGINS` allowlist in `src/config/environment.ts` and configure CORS on both Express (`src/app.ts`, with `credentials: true` for refresh cookies) and Socket.IO (`src/socket/socket.server.ts:9-12` — replace `origin: true`).
+- [x] `[SEC-HIGH]` Configure `app.set("trust proxy", ...)` in `src/app.ts` so `req.ip` resolves accurately behind reverse proxies (needed for rate limiters and `LoginSession.ip`).
+- [x] `[HYGIENE]` Add explicit JSON body size limit (`express.json({ limit: "..." })`) and a 404 fallback handler before `globalErrorHandler` in `src/app.ts`.
+- [x] `[SEC-HIGH]` Fix `src/middlewares/xss.ts:4-20` (mounted at `src/app.ts:29`):
   - Skip password fields (`password`, `oldPassword`, `newPassword`, `confirmPassword`, `confirmNewPassword`) so valid passwords containing `<` or `>` are not silently mangled.
   - Stop mutating Express 5's `req.query` getter (creates a throwaway object) and app-level `req.params` (always `{}`).
-- [ ] `[SEC-HIGH]` Remove global `src/middlewares/quick-validate.middleware.ts` from `src/app.ts:31` (breaks Express 5 `req.query`, never sees `req.params`, forces registration password complexity on `/auth/login`, and enforces 64-hex format on any `token` field); verify every route uses route-level Zod middlewares (`validateBody`, `validateParams`, `validateQuery`).
-- [ ] `[HYGIENE]` Fix copy-pasted JSDoc/comments referencing `req.body` instead of `req.params` in `src/middlewares/validate-params.middleware.ts:7,17`.
-- [ ] `[BUG]` Fix `src/middlewares/global-error-handling.middleware.ts`:
+- [x] `[SEC-HIGH]` Remove global `src/middlewares/quick-validate.middleware.ts` from `src/app.ts:31` (breaks Express 5 `req.query`, never sees `req.params`, forces registration password complexity on `/auth/login`, and enforces 64-hex format on any `token` field); verify every route uses route-level Zod middlewares (`validateBody`, `validateParams`, `validateQuery`).
+- [x] `[HYGIENE]` Fix copy-pasted JSDoc/comments referencing `req.body` instead of `req.params` in `src/middlewares/validate-params.middleware.ts:7,17`.
+- [x] `[BUG]` Fix `src/middlewares/global-error-handling.middleware.ts`:
   - Remove 162 lines of commented-out legacy error handler (`L1-162`).
   - Fix `handleDuplicateFieldsDB` (`L227-230`): inspect `err.keyValue` safely instead of `err.errmsg.match(...)[0]` (crashes with `TypeError` on MongoDB driver v7 / Mongoose v9).
   - Add proper `ZodError` handling (HTTP `400` instead of `500` in prod when controllers call `schema.parse()` directly, e.g., `get-notifications.controller.ts:15`, `list-products.controller.ts:11`, `src/apis/store/products/controllers/*.ts`).
   - Handle `BSONError` / invalid ObjectId cleanly as `400`.
   - Replace raw `process.env.NODE_ENV === "development"` (`L201`) with `environment.NODE_ENV`.
-- [ ] `[HYGIENE]` Move `toObjectId` from `src/apis/store/products/services/shared/to-object-id.util.ts` to shared `src/utils/to-object-id.util.ts` and update imports across all 7 notification services + store/product modules.
-- [ ] `[HYGIENE]` Add shared `escapeRegex(input: string)` helper in `src/utils/escape-regex.util.ts` (consumed in Batch 5).
-- [ ] `[BUG]` Fix `src/utils/response-mappers.ts:3-38,173-260`:
+- [x] `[HYGIENE]` Move `toObjectId` from `src/apis/store/products/services/shared/to-object-id.util.ts` to shared `src/utils/to-object-id.util.ts` and update imports across all 7 notification services + store/product modules.
+- [x] `[HYGIENE]` Add shared `escapeRegex(input: string)` helper in `src/utils/escape-regex.util.ts` (consumed in Batch 5).
+- [x] `[BUG]` Fix `src/utils/response-mappers.ts:3-38,173-260`:
   - Guard `toCategoryRef`, `toStoreRef`, `toUserRef`, `toProductRef` against unpopulated Mongoose `ObjectId`s (currently `typeof objId === "object"` deletes `*Id` and emits `{}`).
   - Call `.toObject()` when passed a non-`.lean()` Mongoose document before spreading `{ ...doc }`.
   - In `mapStoreOrderResponse` (`L234,255`), extract ID safely when `storeId` is populated instead of `String(s.storeId)`.
   - In `mapOrderResponse` (`L173-191`), map nested `stores[].storeId` and `stores[].items[].productId` refs as well.
   - Add `mapUserResponse` / `mapNotificationResponse` helpers for consistent output.
-- [ ] `[BUG]` Fix `src/utils/create-slug-from-name.ts:7` so Arabic/non-ASCII names don't collapse to `""` (preserve Unicode letters/digits or transliterate safely).
+- [x] `[BUG]` Fix `src/utils/create-slug-from-name.ts:7` so Arabic/non-ASCII names don't collapse to `""` (preserve Unicode letters/digits or transliterate safely).
 
 ### Done / Verify
-- [ ] `npx tsc --noEmit` exits `0`.
-- [ ] Invalid query params / duplicate key / invalid ObjectId return structured `400`/`409` JSON in `NODE_ENV=production` (no `500` crash).
-- [ ] Passwords containing `<` or `>` are untouched by `xss.ts`.
-- [ ] `createSlugFromName("ملابس رجالي")` returns a non-empty slug.
-- [ ] `response-mappers` unit check confirms unpopulated `ObjectId`s remain intact IDs rather than `{}`.
+- [x] `npx tsc --noEmit` exits `0`.
+- [x] Invalid query params / duplicate key / invalid ObjectId return structured `400`/`409` JSON in `NODE_ENV=production` (no `500` crash).
+- [x] Passwords containing `<` or `>` are untouched by `xss.ts`.
+- [x] `createSlugFromName("ملابس رجالي")` returns a non-empty slug.
+- [x] `response-mappers` unit check confirms unpopulated `ObjectId`s remain intact IDs rather than `{}`.
 
 ---
 

@@ -1,6 +1,6 @@
 import AppError from "../../../../../utils/app-error";
 import Store from "../../../models/store.model";
-import { toObjectId } from "./to-object-id.util";
+import { toObjectId } from "../../../../../utils/to-object-id.util";
 
 /**
  * Ensures a store is publicly visible (exists and active).

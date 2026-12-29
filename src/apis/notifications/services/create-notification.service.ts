@@ -4,7 +4,7 @@ import {
   INotification,
 } from "../types/notification.types";
 import { emitNotificationToUser } from "../../../socket/socket.server";
-import { toObjectId } from "../../store/products/services/shared/to-object-id.util";
+import { toObjectId } from "../../../utils/to-object-id.util";
 
 export async function createNotification(
   input: CreateNotificationInput,
