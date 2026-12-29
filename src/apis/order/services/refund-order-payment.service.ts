@@ -7,6 +7,7 @@ import { getOrderDocument, toOrderObjectId } from "./order-shared.service";
 import { appendOrderStatusHistory } from "./recompute-order-status.service";
 import { executeGatewayRefund } from "./payment-gateway.service";
 import { reverseOnlineOrderPayment } from "../../wallet/services/order-settlement.service";
+import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
 
 export interface RefundOrderPaymentInput {
   orderId: string;
@@ -193,6 +194,12 @@ export const refundOrderPayment = async (input: RefundOrderPaymentInput) => {
     });
   } finally {
     await session.endSession();
+  }
+
+  if (!alreadyRefunded && Array.isArray(finalOrder?.stores)) {
+    await Promise.all(
+      finalOrder.stores.map((s: any) => invalidateStoreDashboardCache(s.storeId)),
+    );
   }
 
   return {

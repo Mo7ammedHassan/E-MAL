@@ -1,12 +1,16 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import { z, type ZodTypeAny } from "zod";
+import { WALLET_TRANSACTION_TYPES } from "../apis/wallet/models/wallet-transaction.model";
+import { paymentWebhookSchema } from "../apis/order/validations/payment-webhook.validation";
 
 export interface DiscoveredRoute {
   method: string;
   path: string;
   tag: string;
   prefix: string;
+  bodySchema?: ZodTypeAny;
 }
 
 const normalizePath = (prefix: string, routePath: string): string => {
@@ -34,6 +38,18 @@ export const discoverExpressRoutes = (
         (m) => layer.route.methods[m],
       );
 
+      const routeStack: any[] = Array.isArray(layer.route.stack)
+        ? layer.route.stack
+        : [];
+      let bodySchema: ZodTypeAny | undefined;
+      for (const routeLayer of routeStack) {
+        const candidate = routeLayer?.handle?.zodSchema;
+        if (candidate) {
+          bodySchema = candidate;
+          break;
+        }
+      }
+
       for (const rp of routePaths) {
         const fullPath = normalizePath(entry.prefix, String(rp));
         for (const method of methods) {
@@ -42,6 +58,7 @@ export const discoverExpressRoutes = (
             path: fullPath,
             tag: entry.tag,
             prefix: entry.prefix,
+            ...(bodySchema ? { bodySchema } : {}),
           });
         }
       }
@@ -297,11 +314,205 @@ const buildQueryParams = (route: DiscoveredRoute) => {
         name: "type",
         in: "query",
         required: false,
+        schema: { type: "string", enum: [...WALLET_TRANSACTION_TYPES] },
+      },
+      {
+        name: "walletId",
+        in: "query",
+        required: false,
+        schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+      },
+      {
+        name: "orderId",
+        in: "query",
+        required: false,
+        schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+      },
+      {
+        name: "from",
+        in: "query",
+        required: false,
+        schema: { type: "string", format: "date-time" },
+      },
+      {
+        name: "to",
+        in: "query",
+        required: false,
+        schema: { type: "string", format: "date-time" },
+      },
+    );
+  }
+  if (route.method === "get" && route.path === "/accounting/payouts") {
+    params.push(
+      {
+        name: "status",
+        in: "query",
+        required: false,
+        schema: {
+          type: "string",
+          enum: ["pending", "approved", "paid", "rejected"],
+        },
+      },
+      {
+        name: "storeId",
+        in: "query",
+        required: false,
+        schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+      },
+    );
+  }
+  if (route.method === "get" && route.path === "/reports/admin") {
+    params.push(
+      {
+        name: "status",
+        in: "query",
+        required: false,
+        schema: {
+          type: "string",
+          enum: ["pending", "reviewing", "resolved", "dismissed"],
+        },
+      },
+      {
+        name: "targetType",
+        in: "query",
+        required: false,
+        schema: { type: "string", enum: ["store", "product"] },
+      },
+    );
+  }
+  if (route.method === "get" && route.path === "/products") {
+    params.push(
+      {
+        name: "storeId",
+        in: "query",
+        required: false,
+        schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+      },
+      {
+        name: "shopId",
+        in: "query",
+        required: false,
+        schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+      },
+      {
+        name: "category",
+        in: "query",
+        required: false,
+        schema: { type: "string" },
+      },
+      {
+        name: "search",
+        in: "query",
+        required: false,
+        schema: { type: "string" },
+      },
+      {
+        name: "minPrice",
+        in: "query",
+        required: false,
+        schema: { type: "number", minimum: 0 },
+      },
+      {
+        name: "maxPrice",
+        in: "query",
+        required: false,
+        schema: { type: "number", minimum: 0 },
+      },
+      {
+        name: "sort",
+        in: "query",
+        required: false,
+        schema: {
+          type: "string",
+          enum: ["price-asc", "price-desc", "newest", "best-selling"],
+        },
+      },
+      {
+        name: "color",
+        in: "query",
+        required: false,
+        schema: { type: "string" },
+      },
+      {
+        name: "size",
+        in: "query",
+        required: false,
         schema: { type: "string" },
       },
     );
   }
+  if (route.method === "get" && route.path === "/products/{slug}") {
+    params.push(
+      {
+        name: "storeId",
+        in: "query",
+        required: false,
+        schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+      },
+      {
+        name: "shopId",
+        in: "query",
+        required: false,
+        schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+      },
+    );
+  }
+  if (route.method === "get" && route.path === "/store/{storeId}/products") {
+    params.push({
+      name: "search",
+      in: "query",
+      required: false,
+      schema: { type: "string" },
+    });
+  }
+  if (
+    route.method === "get" &&
+    route.path === "/store/{storeId}/manage/products"
+  ) {
+    params.push(
+      {
+        name: "search",
+        in: "query",
+        required: false,
+        schema: { type: "string" },
+      },
+      {
+        name: "isActive",
+        in: "query",
+        required: false,
+        schema: { type: "boolean" },
+      },
+    );
+  }
+  if (
+    route.method === "post" &&
+    (route.path === "/auth/guest/merge" ||
+      route.path === "/auth/login" ||
+      route.path === "/auth/register")
+  ) {
+    params.push({
+      name: "x-guest-session",
+      in: "header",
+      required: false,
+      description: "Optional guest session token to merge shopping cart/wishlist",
+      schema: { type: "string" },
+    });
+  }
   return params;
+};
+
+const convertZodBodySchema = (schema: ZodTypeAny): Record<string, any> => {
+  try {
+    const raw = z.toJSONSchema(schema, {
+      target: "draft-2020-12",
+      io: "input",
+      unrepresentable: "any",
+    }) as Record<string, any>;
+    delete raw.$schema;
+    return raw;
+  } catch {
+    return { type: "object" };
+  }
 };
 
 export const buildOpenApiSpec = (
@@ -326,12 +537,16 @@ export const buildOpenApiSpec = (
       route.method === "post" && route.path === "/payments/webhook";
     const isRefreshOrLogout =
       route.path === "/auth/refresh" || route.path === "/auth/logout";
+    const isAuthOrGuest =
+      route.prefix === "/cart" || route.prefix === "/wishlist";
 
     let security: any[] | undefined;
     if (isWebhook) {
       security = [{ webhookSignature: [] }, { kashierSignature: [] }];
     } else if (isRefreshOrLogout) {
       security = [{ refreshCookie: [] }];
+    } else if (isAuthOrGuest) {
+      security = [{ bearerAuth: [] }, { guestSession: [] }];
     } else if (!isPublicRoute(route)) {
       security = [{ bearerAuth: [] }];
     }
@@ -348,6 +563,8 @@ export const buildOpenApiSpec = (
       !route.path.endsWith("/settle") &&
       !route.path.endsWith("/forgot-password") &&
       !route.path.endsWith("/send-code-email-verification") &&
+      !route.path.endsWith("/send-phone-verification") &&
+      !route.path.endsWith("/guest/merge") &&
       !route.path.endsWith("/change-password") &&
       !route.path.includes("/reset-password/") &&
       !route.path.endsWith("/replace") &&
@@ -416,6 +633,13 @@ export const buildOpenApiSpec = (
                 },
               },
             },
+            ...(route.method === "get" && route.path === "/accounting/ledger"
+              ? {
+                  "text/csv": {
+                    schema: { type: "string" },
+                  },
+                }
+              : {}),
           },
         },
         "400": {
@@ -474,28 +698,20 @@ export const buildOpenApiSpec = (
     };
 
     if (route.method === "post" || route.method === "patch") {
-      op.requestBody = {
-        required: !route.path.endsWith("/logout") &&
-          !route.path.endsWith("/refresh") &&
-          !route.path.endsWith("/accept-partial") &&
-          !route.path.endsWith("/cancel") &&
-          !route.path.endsWith("/pay") &&
-          !route.path.endsWith("/regenerate") &&
-          !route.path.endsWith("/collect") &&
-          !route.path.endsWith("/pickup") &&
-          !route.path.endsWith("/start") &&
-          !route.path.endsWith("/approve") &&
-          !route.path.endsWith("/read") &&
-          !route.path.endsWith("/read-all") &&
-          !route.path.endsWith("/assign") &&
-          !route.path.endsWith("/refund") &&
-          !route.path.endsWith("/default"),
-        content: {
-          "application/json": {
-            schema: { type: "object" },
+      const schemaSource = isWebhook ? paymentWebhookSchema : route.bodySchema;
+      if (schemaSource) {
+        const jsonSchema = convertZodBodySchema(schemaSource);
+        const hasRequired =
+          Array.isArray(jsonSchema.required) && jsonSchema.required.length > 0;
+        op.requestBody = {
+          required: hasRequired,
+          content: {
+            "application/json": {
+              schema: jsonSchema,
+            },
           },
-        },
-      };
+        };
+      }
     }
 
     paths[route.path][route.method] = op;
@@ -519,6 +735,11 @@ export const buildOpenApiSpec = (
           type: "http",
           scheme: "bearer",
           bearerFormat: "JWT",
+        },
+        guestSession: {
+          type: "apiKey",
+          in: "header",
+          name: "x-guest-session",
         },
         refreshCookie: {
           type: "apiKey",

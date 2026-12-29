@@ -1,5 +1,6 @@
 import environment from "../../../config/environment";
 import jobQueue from "../../../services/job-queue.service";
+import logger from "../../../utils/logger";
 import User from "../../auth/models/user.model";
 import { sendEmail } from "../../auth/services/email.service";
 import { NotificationEvent } from "../constants/notification.constants";
@@ -147,8 +148,9 @@ async function deliverSinglePushSubscription(
   }
 
   if (environment.NODE_ENV === "development") {
-    console.info(
-      `[Push Sandbox] Delivered '${record.type}' notification to subscription ${String(sub._id)}`,
+    logger.info(
+      { type: record.type, subscriptionId: String(sub._id) },
+      "[Push Sandbox] Delivered notification",
     );
   }
 }
@@ -205,9 +207,9 @@ async function runExternalDispatch(notification: any): Promise<void> {
       );
       for (const res of subResults) {
         if (res.status === "rejected") {
-          console.error(
-            `[ExternalNotification] Push delivery failed for event ${type}:`,
-            res.reason?.message || res.reason,
+          logger.error(
+            { type, err: res.reason?.message || String(res.reason) },
+            "[ExternalNotification] Push delivery failed",
           );
         }
       }
@@ -217,9 +219,9 @@ async function runExternalDispatch(notification: any): Promise<void> {
   const results = await Promise.allSettled(tasks);
   for (const res of results) {
     if (res.status === "rejected") {
-      console.error(
-        `[ExternalNotification] Dispatch failed for event ${type}:`,
-        res.reason?.message || res.reason,
+      logger.error(
+        { type, err: res.reason?.message || String(res.reason) },
+        "[ExternalNotification] Dispatch failed",
       );
     }
   }
@@ -236,9 +238,9 @@ export function dispatchExternalNotificationChannels(notification: any): void {
       try {
         await runExternalDispatch(notification);
       } catch (err: any) {
-        console.error(
-          "[ExternalNotification] Unexpected error:",
-          err?.message || err,
+        logger.error(
+          { err: err?.message || String(err) },
+          "[ExternalNotification] Unexpected error",
         );
       } finally {
         resolve();

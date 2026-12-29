@@ -6,6 +6,7 @@ import { mapUserResponse } from "../../../utils/response-mappers";
 import loginUser from "../services/login.service";
 import { extractGuestTokenFromRequest } from "../../../middlewares/auth-or-guest";
 import { mergeGuestSessionIntoUser } from "../services/merge-guest-data.service";
+import logger from "../../../utils/logger";
 
 const login: RequestHandler<{}, { status: string; token: string; data: { user: IResponseUser } }, IRequestUser> = async (
   req: Request,
@@ -33,9 +34,9 @@ const login: RequestHandler<{}, { status: string; token: string; data: { user: I
         await mergeGuestSessionIntoUser(guestToken, result.user._id);
         res.clearCookie("guestSession", { path: "/" });
       } catch (mergeErr: any) {
-        console.error(
-          "[GuestMerge] Failed merging guest session on login:",
-          mergeErr?.message || mergeErr,
+        logger.error(
+          { err: mergeErr?.message || String(mergeErr) },
+          "[GuestMerge] Failed merging guest session on login",
         );
       }
     }

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import environment from "../../../config/environment";
+import logger from "../../../utils/logger";
 import AppError from "../../../utils/app-error";
 import { fromMinorUnits } from "../../../utils/money.util";
 import { PaymentProvider } from "../models/payment.model";
@@ -272,8 +273,11 @@ export const executeGatewayRefund = async (
     });
 
     if (!response.ok) {
-      const errorText = await response.text().catch(() => "");
-      console.error("[KashierRefund] Failed:", response.status, errorText);
+      const errorText = (await response.text().catch(() => "")).slice(0, 300);
+      logger.error(
+        { status: response.status, errorText },
+        "[KashierRefund] Failed",
+      );
       throw new AppError("Payment gateway refund request failed", 502);
     }
 
@@ -290,7 +294,7 @@ export const executeGatewayRefund = async (
       .trim()
       .toUpperCase();
     if (!["REFUNDED", "SUCCESS", "APPROVED"].includes(gatewayStatus)) {
-      console.error("[KashierRefund] Non-success gateway status:", gatewayStatus);
+      logger.error({ gatewayStatus }, "[KashierRefund] Non-success gateway status");
       throw new AppError("Payment gateway did not confirm refund", 502);
     }
 

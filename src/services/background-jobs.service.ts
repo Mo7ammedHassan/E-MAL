@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import environment from "../config/environment";
 import jobQueue from "./job-queue.service";
+import logger from "../utils/logger";
 import { sendEmail, SentEmailRecord } from "../apis/auth/services/email.service";
 import Order from "../apis/order/models/order.model";
 import PaymentSplit from "../apis/wallet/models/payment-split.model";
@@ -77,9 +78,9 @@ export async function expireAbandonedOnlineOrders(
         cancelledOrder = order;
       });
     } catch (err: any) {
-      console.error(
-        `[BackgroundJobs] Failed expiring unpaid order ${String(candidate._id)}:`,
-        err?.message || err,
+      logger.error(
+        { err: err?.message || String(err), orderId: String(candidate._id) },
+        "[BackgroundJobs] Failed expiring unpaid order",
       );
     } finally {
       await session.endSession();
@@ -150,9 +151,9 @@ export async function releaseEligiblePendingSplits(): Promise<{
         releasedOrders += 1;
       }
     } catch (err: any) {
-      console.error(
-        `[BackgroundJobs] Failed releasing splits for order ${String(row._id)}:`,
-        err?.message || err,
+      logger.error(
+        { err: err?.message || String(err), orderId: String(row._id) },
+        "[BackgroundJobs] Failed releasing splits for order",
       );
     } finally {
       await session.endSession();
@@ -166,9 +167,9 @@ export async function runLedgerReconciliationCheck() {
   const summary = await getPlatformWalletOverview();
   const result = summary.ledgerInvariant;
   if (!result.isBalanced) {
-    console.error(
-      "[BackgroundJobs] CRITICAL: Global ledger invariant check failed:",
-      JSON.stringify(result),
+    logger.error(
+      { ledgerInvariant: result },
+      "[BackgroundJobs] CRITICAL: Global ledger invariant check failed",
     );
   }
   return result;

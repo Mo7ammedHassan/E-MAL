@@ -1,5 +1,6 @@
 import environment from "../../../config/environment";
 import AppError from "../../../utils/app-error";
+import logger from "../../../utils/logger";
 
 export type SmsChannel = "sms" | "whatsapp";
 
@@ -49,8 +50,9 @@ export async function sendSms(payload: SentSmsRecord): Promise<void> {
 
   // Sandbox mode: never log raw OTP content.
   if (environment.NODE_ENV === "development") {
-    console.info(
-      `[SMS Sandbox] Queued ${payload.channel} message to ${maskPhone(payload.to)}`,
+    logger.info(
+      { channel: payload.channel, recipient: maskPhone(payload.to) },
+      "[SMS Sandbox] Queued message",
     );
   }
 }

@@ -11,19 +11,26 @@ export interface SentEmailRecord {
 
 export const sentEmailsInTest: SentEmailRecord[] = [];
 
-const transporter = nodemailer.createTransport({
-  service: environment.EMAIL_HOST,
-  pool: true,
-  maxConnections: 5,
-  maxMessages: 100,
-  connectionTimeout: 10_000,
-  greetingTimeout: 10_000,
-  socketTimeout: 20_000,
-  auth: {
-    user: environment.EMAIL_USER,
-    pass: environment.EMAIL_PASSWORD,
-  },
-});
+let transporter: nodemailer.Transporter | null = null;
+
+function getTransporter(): nodemailer.Transporter {
+  if (!transporter) {
+    transporter = nodemailer.createTransport({
+      service: environment.EMAIL_HOST,
+      pool: true,
+      maxConnections: 5,
+      maxMessages: 100,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+      auth: {
+        user: environment.EMAIL_USER,
+        pass: environment.EMAIL_PASSWORD,
+      },
+    });
+  }
+  return transporter;
+}
 
 export async function sendEmail({
   to,
@@ -36,7 +43,7 @@ export async function sendEmail({
     return;
   }
 
-  await transporter.sendMail({
+  await getTransporter().sendMail({
     from: environment.EMAIL_USER,
     to,
     subject,
@@ -54,5 +61,8 @@ export async function enqueueEmail(record: SentEmailRecord): Promise<void> {
 }
 
 export function closeEmailTransporter(): void {
-  transporter.close();
+  if (transporter) {
+    transporter.close();
+    transporter = null;
+  }
 }

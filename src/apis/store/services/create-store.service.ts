@@ -17,6 +17,12 @@ const createNewStore = async (data: ICreateStore) => {
   if (!user) {
     throw new AppError("User not found", 404);
   }
+  if (user.isActive !== true || user.deletedAt != null) {
+    throw new AppError(
+      "Cannot assign store to an inactive or deleted user",
+      400,
+    );
+  }
 
   const ownerId = user._id;
 

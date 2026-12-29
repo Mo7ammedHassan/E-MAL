@@ -1,5 +1,6 @@
 import Order from "../../order/models/order.model";
 import Store from "../../store/models/store.model";
+import logger from "../../../utils/logger";
 import { createNotification } from "./index";
 import {
   ORDER_NOTIFICATION_EVENTS,
@@ -50,9 +51,9 @@ async function dispatchNotifications(
   const results = await Promise.allSettled(tasks);
   for (const result of results) {
     if (result.status === "rejected") {
-      console.error(
-        `[NotifyOrderEvent] Failed dispatching notification for ${eventType}:`,
-        result.reason?.message || result.reason,
+      logger.error(
+        { eventType, err: result.reason?.message || String(result.reason) },
+        "[NotifyOrderEvent] Failed dispatching notification",
       );
     }
   }
@@ -88,9 +89,9 @@ export async function notifyOrderEvent(
     }
   } catch (error: any) {
     // Log but don't throw - notification failure shouldn't break order flow.
-    console.error(
-      `[NotifyOrderEvent] Failed to notify for event ${eventType}:`,
-      error.message,
+    logger.error(
+      { eventType, err: error?.message || String(error) },
+      "[NotifyOrderEvent] Failed to notify",
     );
   }
 }

@@ -42,7 +42,6 @@ const authorized = async (req: Request, _res: Response, next: NextFunction) => {
     let currentUser = await cacheService.get<CachedAuthUser>(
       CACHE_NS.AUTH_USER,
       authCacheKey,
-      { versioned: false },
     );
 
     if (!currentUser) {
@@ -63,7 +62,6 @@ const authorized = async (req: Request, _res: Response, next: NextFunction) => {
           authCacheKey,
           currentUser,
           environment.AUTH_CACHE_TTL_SECONDS,
-          { versioned: false },
         );
       }
     }

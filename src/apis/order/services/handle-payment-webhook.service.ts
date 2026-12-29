@@ -4,6 +4,12 @@ import { toMinorUnits } from "../../../utils/money.util";
 import Order from "../models/order.model";
 import Payment from "../models/payment.model";
 import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
+import jobQueue from "../../../services/job-queue.service";
+import logger from "../../../utils/logger";
+import {
+  NotificationEntityType,
+  NotificationEvent,
+} from "../../notifications/constants/notification.constants";
 import { getOrderDocument } from "./order-shared.service";
 import {
   appendOrderStatusHistory,
@@ -25,14 +31,18 @@ export const handlePaymentWebhook = async (
   payload: PaymentWebhookInput,
 ): Promise<{ duplicate: boolean }> => {
   let duplicate = false;
+  let shouldNotifyPaymentEvent = false;
   let resolvedOrderId: string | undefined = payload.orderId;
+  let orderUserId: string | undefined;
   let affectedStoreIds: string[] = [];
 
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       duplicate = false;
+      shouldNotifyPaymentEvent = false;
       resolvedOrderId = payload.orderId;
+      orderUserId = undefined;
       affectedStoreIds = [];
 
       let paymentDoc = payload.providerOrderId
@@ -49,6 +59,7 @@ export const handlePaymentWebhook = async (
       }
 
       const order = await getOrderDocument(resolvedOrderId, session);
+      orderUserId = String(order.userId);
       affectedStoreIds = order.stores.map((s) => String(s.storeId));
 
       if (order.payment.method !== "online") {
@@ -156,6 +167,7 @@ export const handlePaymentWebhook = async (
           prepared,
           session,
         });
+        shouldNotifyPaymentEvent = true;
       } else if (payload.event === "payment.failed") {
         if (
           order.orderStatus !== "waiting_payment" ||
@@ -186,6 +198,7 @@ export const handlePaymentWebhook = async (
             `Payment failed (${payload.eventId})`,
           );
           await order.save({ session });
+          shouldNotifyPaymentEvent = true;
         } else {
           order.payment.processedWebhookEventIds.push(payload.eventId);
           await order.save({ session });
@@ -283,6 +296,35 @@ export const handlePaymentWebhook = async (
     await Promise.all(
       affectedStoreIds.map((sid) => invalidateStoreDashboardCache(sid)),
     );
+  }
+
+  if (
+    !duplicate &&
+    shouldNotifyPaymentEvent &&
+    orderUserId &&
+    resolvedOrderId &&
+    (payload.event === "payment.succeeded" || payload.event === "payment.failed")
+  ) {
+    const isSuccess = payload.event === "payment.succeeded";
+    await jobQueue
+      .enqueue("notification.create", {
+        recipientId: orderUserId,
+        title: isSuccess ? "Payment Confirmed" : "Payment Failed",
+        message: isSuccess
+          ? `Payment for your order ${resolvedOrderId} was confirmed successfully.`
+          : `Payment for your order ${resolvedOrderId} failed. Please retry payment to complete your order.`,
+        type: isSuccess
+          ? NotificationEvent.payment_success
+          : NotificationEvent.payment_failed,
+        entityType: NotificationEntityType.order,
+        entityId: resolvedOrderId,
+      })
+      .catch((err: any) => {
+        logger.error(
+          { err: err?.message || String(err), orderId: resolvedOrderId },
+          "[PaymentWebhook] Failed enqueueing payment notification",
+        );
+      });
   }
 
   return { duplicate };

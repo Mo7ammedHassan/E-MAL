@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import AppError from "../../../utils/app-error";
+import logger from "../../../utils/logger";
 import { fromMinorUnits, toMinorUnits } from "../../../utils/money.util";
 import Order, { IOrder } from "../../order/models/order.model";
 import PaymentSplit from "../models/payment-split.model";
@@ -236,8 +237,9 @@ export const releaseOrderSplitsToAvailable = async (params: {
   } as any).session(params.session);
 
   if (pendingSplits.length === 0) {
-    console.warn(
-      `[Wallet] No pending PaymentSplits found when releasing delivered online order ${orderIdStr}.`,
+    logger.warn(
+      { orderId: orderIdStr },
+      "[Wallet] No pending PaymentSplits found when releasing delivered online order",
     );
     return 0;
   }

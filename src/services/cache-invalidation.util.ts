@@ -80,9 +80,7 @@ export const invalidateAuthUserCache = async (
   userId: unknown,
 ): Promise<void> => {
   if (!userId) return;
-  await cacheService.del(CACHE_NS.AUTH_USER, String(userId).toLowerCase(), {
-    versioned: false,
-  });
+  await cacheService.del(CACHE_NS.AUTH_USER, String(userId).toLowerCase());
 };
 
 export const invalidateAllAuthUsersCache = async (): Promise<void> => {

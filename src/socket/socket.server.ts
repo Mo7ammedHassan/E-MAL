@@ -8,6 +8,7 @@ import corsOptions from "../config/cors-options";
 import User, { Role } from "../apis/auth/models/user.model";
 import cacheService from "../services/cache.service";
 import { CACHE_NS } from "../services/cache-invalidation.util";
+import logger from "../utils/logger";
 
 const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
 
@@ -41,7 +42,10 @@ export function initSocketServer(server: HttpServer) {
     const sub = pub.duplicate();
     const onAdapterErr = (err: Error) => {
       if (environment.NODE_ENV !== "production") {
-        console.warn("[Socket.IO] Redis adapter error:", err?.message || err);
+        logger.warn(
+          { err: err?.message || String(err) },
+          "[Socket.IO] Redis adapter error",
+        );
       }
     };
     pub.on("error", onAdapterErr);
@@ -62,9 +66,9 @@ export function initSocketServer(server: HttpServer) {
         pub.disconnect();
         sub.disconnect();
         if (environment.NODE_ENV !== "production") {
-          console.warn(
-            "[Socket.IO] Redis adapter unavailable, using single-instance adapter:",
-            err?.message || err,
+          logger.warn(
+            { err: err?.message || String(err) },
+            "[Socket.IO] Redis adapter unavailable, using single-instance adapter",
           );
         }
       });
@@ -93,7 +97,6 @@ export function initSocketServer(server: HttpServer) {
       let user = await cacheService.get<CachedSocketUser>(
         CACHE_NS.AUTH_USER,
         userKey,
-        { versioned: false },
       );
 
       if (!user) {
@@ -115,7 +118,6 @@ export function initSocketServer(server: HttpServer) {
             userKey,
             user,
             environment.AUTH_CACHE_TTL_SECONDS,
-            { versioned: false },
           );
         }
       }

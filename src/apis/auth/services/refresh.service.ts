@@ -69,7 +69,7 @@ const refreshAccessTokenAndRefreshToken = async (
           expiresAt: { $gt: now },
         },
         { $set: { revokedAt: now, lastUsedAt: now } },
-        { new: true, session: sessionDb },
+        { returnDocument: "after", session: sessionDb },
       );
 
       if (!session) {

@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import AppError from "../../../utils/app-error";
+import logger from "../../../utils/logger";
 import { Product } from "../model/products-and-variants.model";
 
 export interface DecrementVariantStockParams {
@@ -102,8 +103,13 @@ export const restoreOrderItemsStock = async (
       { session },
     );
     if (res.matchedCount === 0) {
-      console.warn(
-        `[Inventory] Could not restore ${entry.quantity} unit(s): variant ${String(entry.variantId)} on product ${String(entry.productId)} not found.`,
+      logger.warn(
+        {
+          quantity: entry.quantity,
+          variantId: String(entry.variantId),
+          productId: String(entry.productId),
+        },
+        "[Inventory] Could not restore variant stock (not found)",
       );
     }
   }

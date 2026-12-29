@@ -1,5 +1,6 @@
 import { ObjectId } from "mongoose";
 import AppError from "../../../utils/app-error";
+import logger from "../../../utils/logger";
 import { createNotification } from "../../notifications/services";
 import {
   NotificationEntityType,
@@ -46,9 +47,9 @@ export const regenerateDeliveryOtp = async (
     entityType: NotificationEntityType.order,
     entityId: order._id as any,
   }).catch((err: any) => {
-    console.error(
-      "[DeliveryOTP] Failed notifying customer with regenerated code:",
-      err?.message || err,
+    logger.error(
+      { err: err?.message || String(err), orderId: String(order._id) },
+      "[DeliveryOTP] Failed notifying customer with regenerated code",
     );
   });
 

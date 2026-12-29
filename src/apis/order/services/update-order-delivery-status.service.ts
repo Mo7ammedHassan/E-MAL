@@ -10,6 +10,8 @@ import {
   NotificationEntityType,
   NotificationEvent,
 } from "../../notifications/constants/notification.constants";
+import jobQueue from "../../../services/job-queue.service";
+import logger from "../../../utils/logger";
 import Order, { DeliveryStatus } from "../models/order.model";
 import Payment from "../models/payment.model";
 import { incrementOrderProductsSalesCount } from "../../products-and-variants/services/inventory.service";
@@ -155,7 +157,7 @@ export const updateOrderDeliveryStatus = async (
       }
 
       const preCheck = await Order.findById(oid)
-        .select("orderStatus delivery userId")
+        .select("orderStatus delivery userId payment.method")
         .lean();
       if (!preCheck) {
         throw new AppError("Order not found", 404);
@@ -169,8 +171,20 @@ export const updateOrderDeliveryStatus = async (
           throw new AppError("This delivery order is not assigned to you", 403);
         }
       }
+      if (preCheck.orderStatus === "cancelled") {
+        throw new AppError("Order has been cancelled", 409);
+      }
       if (preCheck.delivery.status !== "on_the_way") {
         throw new AppError("Invalid delivery status transition", 409);
+      }
+      if (
+        preCheck.payment?.method === "cod" &&
+        input.codCashReceived !== true
+      ) {
+        throw new AppError(
+          "COD cash receipt confirmation (codCashReceived: true) is required to complete COD delivery",
+          400,
+        );
       }
       const nowPre = new Date();
       if (
@@ -187,7 +201,9 @@ export const updateOrderDeliveryStatus = async (
       const reserved = await Order.findOneAndUpdate(
         {
           _id: oid,
+          orderStatus: { $ne: "cancelled" },
           "delivery.status": "on_the_way",
+          "delivery.confirmationOtpExpiresAt": { $gt: nowPre },
           "delivery.confirmationOtpAttempts": {
             $lt: MAX_DELIVERY_OTP_ATTEMPTS,
           },
@@ -371,6 +387,22 @@ export const updateOrderDeliveryStatus = async (
       finalDelivered.stores.map((s) => invalidateStoreDashboardCache(s.storeId)),
     );
 
+    await jobQueue
+      .enqueue("notification.create", {
+        recipientId: String(finalDelivered.userId),
+        title: "Order Delivered",
+        message: `Your order ${String(finalDelivered._id)} has been delivered successfully.`,
+        type: NotificationEvent.order_delivered,
+        entityType: NotificationEntityType.order,
+        entityId: finalDelivered._id as any,
+      })
+      .catch((err: any) => {
+        logger.error(
+          { err: err?.message || String(err), orderId: String(finalDelivered._id) },
+          "[Delivery] Failed enqueueing order_delivered notification",
+        );
+      });
+
     return mapOrderResponse(finalDelivered.toObject());
   }
 
@@ -467,9 +499,9 @@ export const updateOrderDeliveryStatus = async (
       entityType: NotificationEntityType.order,
       entityId: order._id as any,
     }).catch((err: any) => {
-      console.error(
-        "[DeliveryOTP] Failed notifying customer with confirmation code:",
-        err?.message || err,
+      logger.error(
+        { err: err?.message || String(err), orderId: String(order._id) },
+        "[DeliveryOTP] Failed notifying customer with confirmation code",
       );
     });
   }

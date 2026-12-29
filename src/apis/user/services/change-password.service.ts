@@ -59,7 +59,7 @@ const changePassword = async (
           $set: { hashPassword: hashedPassword, passwordChangedAt: now },
           $inc: { tokenVersion: 1 },
         },
-        { new: true, session: sessionDb },
+        { returnDocument: "after", session: sessionDb },
       );
 
       if (!updatedUser) {

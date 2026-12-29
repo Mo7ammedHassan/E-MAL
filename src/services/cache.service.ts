@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import Redis from "ioredis";
 import environment from "../config/environment";
+import logger from "../utils/logger";
 
 interface MemoryEntry {
   value: string;
@@ -78,9 +79,9 @@ class CacheService {
         if (this.redisReady) this.hadRedisOutage = true;
         this.redisReady = false;
         if (environment.NODE_ENV !== "production") {
-          console.warn(
-            "[Cache] Redis unavailable, using memory fallback:",
-            err?.message || err,
+          logger.warn(
+            { err: err?.message || String(err) },
+            "[Cache] Redis unavailable, using memory fallback",
           );
         }
       });

@@ -1,6 +1,7 @@
 import { Queue, Worker, Job } from "bullmq";
 import Redis from "ioredis";
 import environment from "../config/environment";
+import logger from "../utils/logger";
 
 export type JobHandler<T = any> = (payload: T) => Promise<void>;
 
@@ -93,9 +94,9 @@ class JobQueueService {
       connection.on("error", (err) => {
         this.bullReady = false;
         if (environment.NODE_ENV !== "production") {
-          console.warn(
-            "[JobQueue] Redis error, falling back to memory queue:",
-            sanitizeErrorText(err),
+          logger.warn(
+            { err: sanitizeErrorText(err) },
+            "[JobQueue] Redis error, falling back to memory queue",
           );
         }
       });
@@ -109,7 +110,10 @@ class JobQueueService {
       queue.on("error", (err) => {
         this.bullReady = false;
         if (environment.NODE_ENV !== "production") {
-          console.warn("[JobQueue] Queue error:", sanitizeErrorText(err));
+          logger.warn(
+            { err: sanitizeErrorText(err) },
+            "[JobQueue] Queue error",
+          );
         }
       });
 
@@ -128,7 +132,10 @@ class JobQueueService {
       worker.on("error", (err) => {
         this.bullReady = false;
         if (environment.NODE_ENV !== "production") {
-          console.warn("[JobQueue] Worker error:", sanitizeErrorText(err));
+          logger.warn(
+            { err: sanitizeErrorText(err) },
+            "[JobQueue] Worker error",
+          );
         }
       });
       worker.on("completed", () => {
@@ -165,9 +172,9 @@ class JobQueueService {
         await connection.quit().catch(() => connection?.disconnect());
       }
       if (environment.NODE_ENV !== "production") {
-        console.warn(
-          "[JobQueue] BullMQ unavailable, using in-process async queue:",
-          sanitizeErrorText(err),
+        logger.warn(
+          { err: sanitizeErrorText(err) },
+          "[JobQueue] BullMQ unavailable, using in-process async queue",
         );
       }
       return null;
@@ -247,14 +254,14 @@ class JobQueueService {
             errMsg,
             redactPayloadKeys(payload),
           );
-          console.error(
-            `[JobQueue] Job '${name}' moved to DLQ after ${maxRetries + 1} attempts:`,
-            errMsg,
+          logger.error(
+            { jobName: name, attempts: maxRetries + 1, err: errMsg },
+            "[JobQueue] Job moved to DLQ",
           );
         } catch (unexpectedErr) {
-          console.error(
-            `[JobQueue] Unexpected error handling job '${name}':`,
-            sanitizeErrorText(unexpectedErr),
+          logger.error(
+            { jobName: name, err: sanitizeErrorText(unexpectedErr) },
+            "[JobQueue] Unexpected error handling job",
           );
         } finally {
           resolve();
@@ -292,9 +299,9 @@ class JobQueueService {
         return;
       } catch (err) {
         this.bullReady = false;
-        console.warn(
-          `[JobQueue] BullMQ enqueue failed for '${name}', falling back to memory:`,
-          sanitizeErrorText(err),
+        logger.warn(
+          { jobName: name, err: sanitizeErrorText(err) },
+          "[JobQueue] BullMQ enqueue failed, falling back to memory",
         );
       }
     }

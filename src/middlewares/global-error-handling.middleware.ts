@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
 import environment from "../config/environment";
 import AppError from "../utils/app-error";
+import logger from "../utils/logger";
 
 const formatValue = (value: unknown): string => {
   if (value === null) return "null";
@@ -109,7 +110,7 @@ const sendErrorProd = (err: any, rawErr: any, res: Response) => {
     });
   }
 
-  console.error("UNEXPECTED ERROR:", rawErr);
+  logger.error({ err: rawErr }, "UNEXPECTED ERROR");
   return res.status(500).json({
     status: "error",
     message: "Something went very wrong!",

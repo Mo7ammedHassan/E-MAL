@@ -34,7 +34,11 @@ import {
   startBackgroundSchedulers,
   stopBackgroundSchedulers,
 } from "./services/background-jobs.service";
-import { closeSocketServer, initSocketServer } from "./socket/socket.server";
+import {
+  closeSocketServer,
+  getSocketServer,
+  initSocketServer,
+} from "./socket/socket.server";
 import swaggerDocs from "./config/swagger-docs";
 import userRouter from "./apis/user/router/user.router";
 import walletRouter from "./apis/wallet/router/wallet.router";
@@ -211,6 +215,9 @@ export function gracefulShutdown(signal = "SIGTERM"): Promise<void> {
 export async function startServer(): Promise<void> {
   setIsShuttingDown(false);
   shutdownPromise = null;
+  if (!getSocketServer()) {
+    initSocketServer(server);
+  }
   await connectDB();
   startBackgroundSchedulers();
   await new Promise<void>((resolve) => {

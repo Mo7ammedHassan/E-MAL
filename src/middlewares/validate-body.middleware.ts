@@ -9,11 +9,11 @@ import AppError from "../utils/app-error";
  * - Zod v4
  * - Global Error Handler
  */
-const validate =
-  (schema: ZodSchema) =>
-  (req: Request, res: Response, next: NextFunction) => {
+const validate = (schema: ZodSchema) => {
+  const middleware = (req: Request, _res: Response, next: NextFunction) => {
     try {
-      const parsed = schema.parse(req.body);
+      // Express 5 leaves req.body undefined when no body/Content-Type is sent.
+      const parsed = schema.parse(req.body ?? {});
 
       // replace body with validated & sanitized data
       req.body = parsed;
@@ -21,9 +21,7 @@ const validate =
       next();
     } catch (error) {
       if (error instanceof ZodError) {
-        const message = error.issues
-          .map(err => err.message)
-          .join(", ");
+        const message = error.issues.map((err) => err.message).join(", ");
 
         return next(new AppError(message, 400));
       }
@@ -32,5 +30,8 @@ const validate =
       next(error);
     }
   };
+  (middleware as unknown as { zodSchema?: ZodSchema }).zodSchema = schema;
+  return middleware;
+};
 
 export default validate;
