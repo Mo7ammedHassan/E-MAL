@@ -4599,6 +4599,16 @@
               "maximum": 100,
               "default": 20
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque base64url keyset cursor returned as nextCursor for deep pagination without skip()",
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            }
           }
         ],
         "responses": {
@@ -5214,6 +5224,16 @@
               "maximum": 100,
               "default": 20
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque base64url keyset cursor returned as nextCursor for deep pagination without skip()",
+            "schema": {
+              "type": "string",
+              "maxLength": 256
+            }
           }
         ],
         "responses": {
@@ -5379,6 +5399,16 @@
               "minimum": 1,
               "maximum": 100,
               "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque base64url keyset cursor returned as nextCursor for deep pagination without skip()",
+            "schema": {
+              "type": "string",
+              "maxLength": 256
             }
           }
         ],
@@ -6312,6 +6342,16 @@
               "minimum": 1,
               "maximum": 100,
               "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque base64url keyset cursor returned as nextCursor for deep pagination without skip()",
+            "schema": {
+              "type": "string",
+              "maxLength": 256
             }
           }
         ],

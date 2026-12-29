@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { getStoreDashboard } from "../services/store-stats.service";
-import { ensureStoreForOwner } from "../products/services/shared/ensure-store-for-owner.util";
+import { ensureStoreForOwnerLean } from "../products/services/shared/ensure-store-for-owner.util";
 import AppError from "../../../utils/app-error";
 
 export const getDashboardHandler = async (
@@ -13,7 +13,7 @@ export const getDashboardHandler = async (
     if (!user) throw new AppError("Unauthorized", 401);
 
     const storeId = String(req.params.storeId || "");
-    const { sid } = await ensureStoreForOwner(storeId, user.id, user.role);
+    const { sid } = await ensureStoreForOwnerLean(storeId, user.id, user.role);
     const stats = await getStoreDashboard(sid);
 
     res.status(200).json({ status: "success", data: stats });

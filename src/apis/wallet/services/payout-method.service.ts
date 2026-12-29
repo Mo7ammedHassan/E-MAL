@@ -3,7 +3,10 @@ import AppError from "../../../utils/app-error";
 import { toObjectId } from "../../../utils/to-object-id.util";
 import { Role } from "../../auth/models/user.model";
 import Store from "../../store/models/store.model";
-import { ensureStoreForOwner } from "../../store/products/services/shared/ensure-store-for-owner.util";
+import {
+  ensureStoreForOwner,
+  ensureStoreForOwnerLean,
+} from "../../store/products/services/shared/ensure-store-for-owner.util";
 import PayoutMethod, {
   maskAccountReference,
 } from "../models/payout-method.model";
@@ -41,7 +44,7 @@ const authorizeRead = async (
     if (!exists) throw new AppError("Store not found", 404);
     return sid;
   }
-  const ensured = await ensureStoreForOwner(
+  const ensured = await ensureStoreForOwnerLean(
     storeId,
     requesterId as any,
     requesterRole,

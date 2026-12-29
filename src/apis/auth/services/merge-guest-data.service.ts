@@ -6,6 +6,7 @@ import { Product } from "../../products-and-variants/model/products-and-variants
 import Store from "../../store/models/store.model";
 import hashWithCrypto from "../../../utils/hash-with-crypto";
 import { toObjectId } from "../../../utils/to-object-id.util";
+import { buildOwnerQuery } from "../../../utils/cart-owner.util";
 import { MAX_CART_ITEM_QUANTITY } from "../../cart/validations/cart.validation";
 
 export interface MergeGuestResult {
@@ -87,15 +88,15 @@ export async function mergeGuestSessionIntoUser(
       result.merged = true;
 
       // 1. Merge guest Cart sequentially.
-      const guestCart: any = await Cart.findOne({
-        sessionId: revoked._id,
-      } as any).session(session);
+      const guestCart: any = await Cart.findOne(
+        buildOwnerQuery({ sessionId: revoked._id as any }) as any,
+      ).session(session);
 
       if (guestCart) {
         if (Array.isArray(guestCart.items) && guestCart.items.length > 0) {
-          let userCart: any = await Cart.findOne({ userId: uid } as any).session(
-            session,
-          );
+          let userCart: any = await Cart.findOne(
+            buildOwnerQuery({ userId: uid }) as any,
+          ).session(session);
           if (!userCart) {
             const [created] = await Cart.create(
               [{ userId: uid, items: [] } as any],
@@ -197,15 +198,15 @@ export async function mergeGuestSessionIntoUser(
       }
 
       // 2. Merge guest WishList sequentially.
-      const guestWish: any = await WishList.findOne({
-        sessionId: revoked._id,
-      } as any).session(session);
+      const guestWish: any = await WishList.findOne(
+        buildOwnerQuery({ sessionId: revoked._id as any }) as any,
+      ).session(session);
 
       if (guestWish) {
         if (Array.isArray(guestWish.items) && guestWish.items.length > 0) {
-          let userWish: any = await WishList.findOne({
-            userId: uid,
-          } as any).session(session);
+          let userWish: any = await WishList.findOne(
+            buildOwnerQuery({ userId: uid }) as any,
+          ).session(session);
           if (!userWish) {
             const [created] = await WishList.create(
               [{ userId: uid, items: [] } as any],

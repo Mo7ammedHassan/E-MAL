@@ -18,6 +18,7 @@ export const getMyStoreByOwner = async (
         : ownerId;
 
     const store = await Store.findOne({ ownerId: objectId as any })
+      .select("-__v -deletedAt")
       .populate("categoryId", "name slug")
       .populate("ownerId", "name email")
       .lean();

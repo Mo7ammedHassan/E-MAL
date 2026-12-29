@@ -1,7 +1,7 @@
 import Order from "../../order/models/order.model";
 import mongoose, { ObjectId } from "mongoose";
 import { Role } from "../../auth/models/user.model";
-import { ensureStoreForOwner } from "../products/services/shared/ensure-store-for-owner.util";
+import { ensureStoreForOwnerLean } from "../products/services/shared/ensure-store-for-owner.util";
 import { mapStoreOrderResponse } from "../../../utils/response-mappers";
 import { toStoreScopedOrder } from "../../order/services/order-shared.service";
 import {
@@ -17,6 +17,9 @@ import {
   StoreOrderViewCounts,
 } from "./store-order-workspace.util";
 
+const STORE_ORDER_PROJECTION =
+  "stores missingItems orderStatus delivery.status statusHistory createdAt updatedAt";
+
 /**
  * Get orders for a specific store (owner/admin) with operational view filtering
  * and bounded pagination.
@@ -28,7 +31,7 @@ export const getMyOrders = async (
   pagination?: PaginationInput,
   options?: { view?: StoreOrderFilterView },
 ) => {
-  const { sid } = await ensureStoreForOwner(
+  const { sid } = await ensureStoreForOwnerLean(
     String(storeId),
     ownerId,
     userRole,
@@ -39,7 +42,8 @@ export const getMyOrders = async (
 
   const [orders, total] = await Promise.all([
     Order.find(filter as any)
-      .sort({ createdAt: -1 })
+      .select(STORE_ORDER_PROJECTION)
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
@@ -63,7 +67,7 @@ export const getMyOrdersCounts = async (
   ownerId: ObjectId | string,
   userRole?: Role,
 ): Promise<{ counts: StoreOrderViewCounts }> => {
-  const { sid } = await ensureStoreForOwner(
+  const { sid } = await ensureStoreForOwnerLean(
     String(storeId),
     ownerId,
     userRole,

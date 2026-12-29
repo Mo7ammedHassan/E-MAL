@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Address from "../../address/model/address.model";
 import Cart from "../../cart/models/cart.model";
+import { buildOwnerQuery } from "../../../utils/cart-owner.util";
 import { Product } from "../../products-and-variants/model/products-and-variants.model";
 import { resolveVariantPrice } from "../../products-and-variants/services/resolve-variant-price.util";
 import Store from "../../store/models/store.model";
@@ -36,7 +37,7 @@ export const getOrderQuote = async (input: GetOrderQuoteInput) => {
     throw new AppError("Address not found", 404);
   }
 
-  const cart = await Cart.findOne({ userId } as any).lean();
+  const cart = await Cart.findOne(buildOwnerQuery({ userId }) as any).lean();
   if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) {
     throw new AppError("Cart is empty", 400);
   }

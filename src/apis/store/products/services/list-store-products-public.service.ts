@@ -28,10 +28,11 @@ export const listStoreProductsPublic = async (
 
   const [products, total] = await Promise.all([
     Product.find(filter)
+      .select("-__v")
       .populate("categoryId", "name slug")
       .populate("categoryIds", "name slug")
       .populate("storeId", "name logo floor")
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),

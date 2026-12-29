@@ -11,6 +11,7 @@ const getStoreById = async (storeId: string): Promise<IStoreResponse> => {
     isActive: true,
     deletedAt: null,
   } as any)
+    .select("-__v -deletedAt")
     .populate("categoryId", "name slug")
     .lean();
 

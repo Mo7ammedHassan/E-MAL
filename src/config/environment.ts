@@ -269,6 +269,52 @@ const EXTERNAL_NOTIFICATIONS_ENABLED = parseBooleanEnv(
   true,
 );
 
+const parseNonNegativeInt = (
+  raw: string | undefined,
+  fallback: number,
+  name: string,
+): number => {
+  if (!raw || raw.trim() === "") return fallback;
+  const trimmed = raw.split("#")[0].replace(/;+$/, "").trim();
+  if (trimmed === "") return fallback;
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(
+      `Environment variable ${name} must be a non-negative integer.`,
+    );
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new Error(
+      `Environment variable ${name} must be a safe non-negative integer.`,
+    );
+  }
+  return parsed;
+};
+
+const MONGO_MAX_POOL_SIZE = parsePositiveInt(
+  process.env.MONGO_MAX_POOL_SIZE,
+  20,
+  "MONGO_MAX_POOL_SIZE",
+);
+const MONGO_MIN_POOL_SIZE = parseNonNegativeInt(
+  process.env.MONGO_MIN_POOL_SIZE,
+  2,
+  "MONGO_MIN_POOL_SIZE",
+);
+if (MONGO_MIN_POOL_SIZE > MONGO_MAX_POOL_SIZE) {
+  throw new Error("MONGO_MIN_POOL_SIZE cannot exceed MONGO_MAX_POOL_SIZE.");
+}
+const MONGO_SERVER_SELECTION_TIMEOUT_MS = parsePositiveInt(
+  process.env.MONGO_SERVER_SELECTION_TIMEOUT_MS,
+  5000,
+  "MONGO_SERVER_SELECTION_TIMEOUT_MS",
+);
+const MONGO_SOCKET_TIMEOUT_MS = parsePositiveInt(
+  process.env.MONGO_SOCKET_TIMEOUT_MS,
+  45000,
+  "MONGO_SOCKET_TIMEOUT_MS",
+);
+
 const KASHIER_MERCHANT_ID = process.env.KASHIER_MERCHANT_ID?.trim() || undefined;
 const KASHIER_API_KEY = process.env.KASHIER_API_KEY?.trim() || undefined;
 const KASHIER_SECRET_KEY = process.env.KASHIER_SECRET_KEY?.trim() || undefined;
@@ -326,6 +372,10 @@ const environment = {
   PUSH_WEBHOOK_URL,
   PUSH_WEBHOOK_TOKEN,
   EXTERNAL_NOTIFICATIONS_ENABLED,
+  MONGO_MAX_POOL_SIZE,
+  MONGO_MIN_POOL_SIZE,
+  MONGO_SERVER_SELECTION_TIMEOUT_MS,
+  MONGO_SOCKET_TIMEOUT_MS,
 };
 
 export default environment;

@@ -3,7 +3,7 @@ import { Role } from "../../../auth/models/user.model";
 import { Product } from "../../../products-and-variants/model/products-and-variants.model";
 import { escapeRegex } from "../../../../utils/escape-regex.util";
 import { decorateProductPricing } from "./shared/decorate-product-pricing.util";
-import { ensureStoreForOwner } from "./shared/ensure-store-for-owner.util";
+import { ensureStoreForOwnerLean } from "./shared/ensure-store-for-owner.util";
 import { StoreProductsListQuery } from "./shared/store-products-query.type";
 import { mapProductResponse } from "../../../../utils/response-mappers";
 
@@ -16,7 +16,7 @@ export const listMyStoreProducts = async (
   query: StoreProductsListQuery,
   userRole?: Role,
 ) => {
-  const { sid } = await ensureStoreForOwner(storeId, ownerId, userRole);
+  const { sid } = await ensureStoreForOwnerLean(storeId, ownerId, userRole);
   const page = Math.max(1, Number(query.page || 1));
   const limit = Math.max(1, Math.min(100, Number(query.limit || 24)));
   const skip = (page - 1) * limit;
@@ -36,10 +36,11 @@ export const listMyStoreProducts = async (
 
   const [products, total] = await Promise.all([
     Product.find(filter)
+      .select("-__v")
       .populate("categoryId", "name slug")
       .populate("categoryIds", "name slug")
       .populate("storeId", "name logo floor")
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),

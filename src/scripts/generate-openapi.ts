@@ -235,6 +235,22 @@ const buildQueryParams = (route: DiscoveredRoute) => {
       },
     });
   }
+  if (
+    route.method === "get" &&
+    (route.path === "/orders" ||
+      route.path === "/notifications" ||
+      route.path === "/notifications/unread" ||
+      route.path === "/products")
+  ) {
+    params.push({
+      name: "cursor",
+      in: "query",
+      required: false,
+      description:
+        "Opaque base64url keyset cursor returned as nextCursor for deep pagination without skip()",
+      schema: { type: "string", maxLength: 256 },
+    });
+  }
   if (route.method === "get" && route.path === "/orders/quote") {
     params.push({
       name: "addressId",

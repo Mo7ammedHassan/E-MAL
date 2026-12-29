@@ -100,6 +100,15 @@ export const getNotificationsQuerySchema = z.object({
       z.number().int().positive().max(100, "Limit cannot exceed 100").optional(),
     )
     .default(20),
+  cursor: z.preprocess(
+    (value) =>
+      typeof value === "string" && value.trim() === ""
+        ? undefined
+        : typeof value === "string"
+          ? value.trim()
+          : value,
+    z.string().max(256, "Invalid pagination cursor").optional(),
+  ),
 });
 
 export const registerPushSubscriptionSchema = z.object({

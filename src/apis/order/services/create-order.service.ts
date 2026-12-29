@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Address from "../../address/model/address.model";
 import User from "../../auth/models/user.model";
 import Cart from "../../cart/models/cart.model";
+import { buildOwnerQuery } from "../../../utils/cart-owner.util";
 import { resolveVariantPrice } from "../../products-and-variants/services/resolve-variant-price.util";
 import Store from "../../store/models/store.model";
 import AppError from "../../../utils/app-error";
@@ -71,7 +72,10 @@ export const createOrder = async (input: CreateOrderInput) => {
       // Atomically claim and clear the non-empty cart inside the transaction to
       // prevent concurrent duplicate checkouts. Any subsequent throw rolls back.
       const claimedCart = await Cart.findOneAndUpdate(
-        { userId, "items.0": { $exists: true } } as any,
+        {
+          ...buildOwnerQuery({ userId }),
+          "items.0": { $exists: true },
+        } as any,
         { $set: { items: [] } },
         { returnDocument: "before", session },
       ).lean();

@@ -17,6 +17,7 @@ export const getStoreProductPublic = async (storeId: string, productId: string) 
     storeId: sid,
     isActive: true,
   } as any)
+    .select("-__v")
     .populate("categoryId", "name slug")
     .populate("categoryIds", "name slug")
     .populate("storeId", "name logo floor")

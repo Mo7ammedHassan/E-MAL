@@ -9,7 +9,7 @@ import {
 import { toObjectId } from "../../../utils/to-object-id.util";
 import { Role } from "../../auth/models/user.model";
 import Store from "../../store/models/store.model";
-import { ensureStoreForOwner } from "../../store/products/services/shared/ensure-store-for-owner.util";
+import { ensureStoreForOwnerLean } from "../../store/products/services/shared/ensure-store-for-owner.util";
 import Wallet, {
   SYSTEM_WALLET_CODES,
   WalletType,
@@ -112,7 +112,7 @@ const authorizeStoreWalletAccess = async (
     return sid;
   }
 
-  const ensured = await ensureStoreForOwner(
+  const ensured = await ensureStoreForOwnerLean(
     storeId,
     requesterId as any,
     requesterRole,

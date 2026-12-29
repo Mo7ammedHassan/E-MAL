@@ -10,6 +10,11 @@ import {
 } from "./resolve-variant-price.util";
 import { decorateProductPricing } from "../../store/products/services/shared/decorate-product-pricing.util";
 import { mapProductResponse } from "../../../utils/response-mappers";
+import {
+  buildDescendingKeysetClause,
+  decodeKeysetCursor,
+  encodeKeysetCursor,
+} from "../../../utils/cursor-pagination.util";
 
 type SortOption = "price-asc" | "price-desc" | "newest" | "best-selling";
 
@@ -25,6 +30,7 @@ interface ListParams {
   sort?: SortOption;
   page?: number;
   limit?: number;
+  cursor?: string;
   [key: string]: unknown;
 }
 
@@ -40,6 +46,7 @@ const MAX_VALUES_PER_ATTRIBUTE = 10;
 const RESERVED_QUERY_KEYS = new Set([
   "page",
   "limit",
+  "cursor",
   "minPrice",
   "maxPrice",
   "sort",
@@ -125,6 +132,17 @@ export const listProducts = async (params: ListParams) => {
   const search =
     typeof params.search === "string" ? params.search.trim().slice(0, 100) : undefined;
   const sort = params.sort;
+  const rawCursor =
+    typeof params.cursor === "string" && params.cursor.trim() !== ""
+      ? params.cursor.trim()
+      : undefined;
+  const decodedCursor = rawCursor ? decodeKeysetCursor(rawCursor) : undefined;
+  if (decodedCursor && sort && sort !== "newest") {
+    throw new AppError(
+      "Cursor pagination is only supported with default/newest sort",
+      400,
+    );
+  }
   const minPrice =
     params.minPrice !== undefined ? Number(params.minPrice) : undefined;
   const maxPrice =
@@ -142,6 +160,11 @@ export const listProducts = async (params: ListParams) => {
 
   const baseMatch: Record<string, unknown> = { isActive: true };
 
+  const emptyResult = () =>
+    decodedCursor
+      ? { products: [], limit, hasMore: false, nextCursor: null }
+      : { products: [], total: 0, page, limit, hasMore: false, nextCursor: null };
+
   // Require active, non-deleted parent store(s).
   if (storeId) {
     if (!OBJECT_ID_HEX_REGEX.test(storeId)) {
@@ -154,7 +177,7 @@ export const listProducts = async (params: ListParams) => {
       deletedAt: null,
     } as any);
     if (!activeStore) {
-      return { products: [], total: 0, page, limit };
+      return emptyResult();
     }
     baseMatch.storeId = sid;
   } else {
@@ -165,7 +188,7 @@ export const listProducts = async (params: ListParams) => {
       .select("_id")
       .lean();
     if (activeStores.length === 0) {
-      return { products: [], total: 0, page, limit };
+      return emptyResult();
     }
     baseMatch.storeId = {
       $in: activeStores.map((s: any) => s._id),
@@ -184,7 +207,7 @@ export const listProducts = async (params: ListParams) => {
       if (categoryDoc) {
         targetCategoryId = categoryDoc._id;
       } else {
-        return { products: [], total: 0, page, limit };
+        return emptyResult();
       }
     }
     andClauses.push({
@@ -198,6 +221,10 @@ export const listProducts = async (params: ListParams) => {
   if (search) {
     const regex = new RegExp(escapeRegex(search), "i");
     andClauses.push({ $or: [{ name: regex }, { description: regex }] });
+  }
+
+  if (decodedCursor) {
+    andClauses.push(buildDescendingKeysetClause(decodedCursor));
   }
 
   if (andClauses.length === 1) {
@@ -334,45 +361,67 @@ export const listProducts = async (params: ListParams) => {
   } else if (sort === "best-selling") {
     sortStage.salesCount = -1;
     sortStage.createdAt = -1;
+    sortStage._id = -1;
   } else {
     sortStage.createdAt = -1;
+    sortStage._id = -1;
   }
 
-  pipeline.push(
-    { $sort: sortStage },
-    {
-      $facet: {
-        data: [
-          { $skip: skip },
-          { $limit: limit },
-          {
-            $project: {
-              name: 1,
-              slug: 1,
-              description: 1,
-              brand: 1,
-              images: 1,
-              categoryId: 1,
-              categoryIds: 1,
-              storeId: 1,
-              createdAt: 1,
-              updatedAt: 1,
-              salesCount: 1,
-              averageRating: 1,
-              ratingsCount: 1,
-              matchedCount: 1,
-              mainVariant: 1,
-            },
-          },
-        ],
-        total: [{ $count: "count" }],
+  const productProjection = {
+    name: 1,
+    slug: 1,
+    description: 1,
+    brand: 1,
+    images: 1,
+    categoryId: 1,
+    categoryIds: 1,
+    storeId: 1,
+    createdAt: 1,
+    updatedAt: 1,
+    salesCount: 1,
+    averageRating: 1,
+    ratingsCount: 1,
+    matchedCount: 1,
+    mainVariant: 1,
+  };
+
+  if (decodedCursor) {
+    pipeline.push(
+      { $sort: sortStage },
+      { $limit: limit + 1 },
+      { $project: productProjection },
+    );
+  } else {
+    pipeline.push(
+      { $sort: sortStage },
+      {
+        $facet: {
+          data: [
+            { $skip: skip },
+            { $limit: limit },
+            { $project: productProjection },
+          ],
+          total: [{ $count: "count" }],
+        },
       },
-    },
-  );
+    );
+  }
 
   const aggregateResult = await Product.aggregate(pipeline);
-  const firstResult = aggregateResult[0] || { data: [], total: [] };
-  const products = (firstResult.data || []).map((product: any) => {
+  let rawRows: any[] = [];
+  let total = 0;
+  let hasMore = false;
+  if (decodedCursor) {
+    hasMore = aggregateResult.length > limit;
+    rawRows = hasMore ? aggregateResult.slice(0, limit) : aggregateResult;
+  } else {
+    const firstResult = aggregateResult[0] || { data: [], total: [] };
+    rawRows = firstResult.data || [];
+    total = firstResult.total?.[0]?.count || 0;
+    hasMore = page * limit < total;
+  }
+
+  const products = rawRows.map((product: any) => {
     if (!product.mainVariant) {
       return { ...product, mainVariant: null };
     }
@@ -436,11 +485,29 @@ export const listProducts = async (params: ListParams) => {
     });
   });
 
+  const isNewestSort = !sort || sort === "newest";
+  const lastProduct = rawRows[rawRows.length - 1];
+  const nextCursor =
+    isNewestSort && hasMore && lastProduct?.createdAt && lastProduct?._id
+      ? encodeKeysetCursor(lastProduct.createdAt, lastProduct._id)
+      : null;
+
+  if (decodedCursor) {
+    return {
+      products: mappedProducts,
+      limit,
+      hasMore,
+      nextCursor,
+    };
+  }
+
   return {
     products: mappedProducts,
-    total: firstResult.total?.[0]?.count || 0,
+    total,
     page,
     limit,
+    hasMore,
+    nextCursor,
   };
 };
 
@@ -482,6 +549,7 @@ export const getProductBySlug = async (slug: string, storeId?: string) => {
   }
 
   const products = await Product.find(filter)
+    .select("-__v")
     .populate("categoryId", "name slug")
     .populate("categoryIds", "name slug")
     .populate("storeId", "name logo floor")

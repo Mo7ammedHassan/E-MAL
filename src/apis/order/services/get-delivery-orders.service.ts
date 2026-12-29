@@ -30,7 +30,12 @@ export const getDeliveryOrders = async (
   }
 
   const [orders, total] = await Promise.all([
-    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Order.find(filter)
+      .select("-__v -payment.processedWebhookEventIds")
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
     Order.countDocuments(filter),
   ]);
 

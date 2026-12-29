@@ -13,15 +13,17 @@ export const getNotificationsHandler: RequestHandler = async (
     const userId = req.user?.id;
     if (!userId) throw new AppError("Unauthorized", 401);
 
-    const { page, limit } = getNotificationsQuerySchema.parse(req.query);
-    const notifications = await getNotifications(String(userId), page, limit);
+    const { page, limit, cursor } = getNotificationsQuerySchema.parse(req.query);
+    const result = await getNotifications(String(userId), page, limit, cursor);
 
     res.status(200).json({
       status: "success",
       data: {
-        notifications: notifications.map(mapNotificationResponse),
-        page,
+        notifications: result.notifications.map(mapNotificationResponse),
         limit,
+        hasMore: result.hasMore,
+        nextCursor: result.nextCursor,
+        ...(cursor ? {} : { page }),
       },
     });
   } catch (err) {

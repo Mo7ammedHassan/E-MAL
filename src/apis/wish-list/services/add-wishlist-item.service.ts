@@ -1,7 +1,11 @@
 import { ObjectId } from "mongoose";
 import WishList from "../models/wish-list.model";
 import { findActiveVariant } from "../../../utils/find-active-variant.util";
-import { buildOwnerFilter, OwnerScope } from "../../../utils/cart-owner.util";
+import {
+  buildOwnerFilter,
+  buildOwnerQuery,
+  OwnerScope,
+} from "../../../utils/cart-owner.util";
 
 type AddWishItemParams = {
   variantId: ObjectId | string;
@@ -11,11 +15,14 @@ type AddWishItemParams = {
   | { owner: OwnerScope; userId?: undefined; sessionId?: undefined }
 );
 
-const ensureWishListExists = async (filter: { userId: any } | { sessionId: any }) => {
+const ensureWishListExists = async (
+  queryFilter: Record<string, unknown>,
+  insertFields: { userId: any } | { sessionId: any },
+) => {
   try {
     await WishList.findOneAndUpdate(
-      filter as any,
-      { $setOnInsert: { ...filter, items: [] } },
+      queryFilter as any,
+      { $setOnInsert: { ...insertFields, items: [] } },
       { upsert: true, returnDocument: "after" },
     );
   } catch (err: any) {
@@ -25,19 +32,21 @@ const ensureWishListExists = async (filter: { userId: any } | { sessionId: any }
 
 export const addItemToWishList = async (params: AddWishItemParams) => {
   const { variantId } = params;
-  const filter =
+  const ownerInput =
     "owner" in params && params.owner
-      ? buildOwnerFilter(params.owner)
+      ? params.owner
       : "sessionId" in params && params.sessionId
-        ? buildOwnerFilter({ sessionId: params.sessionId })
-        : buildOwnerFilter({ userId: (params as any).userId });
+        ? { sessionId: params.sessionId }
+        : { userId: (params as any).userId };
+  const queryFilter = buildOwnerQuery(ownerInput);
+  const insertFields = buildOwnerFilter(ownerInput);
   const { productId, storeId, vid } = await findActiveVariant(variantId);
 
-  await ensureWishListExists(filter);
+  await ensureWishListExists(queryFilter, insertFields);
 
   const pushed = await WishList.findOneAndUpdate(
     {
-      ...filter,
+      ...queryFilter,
       "items.variantId": { $ne: vid },
     } as any,
     {
@@ -50,5 +59,5 @@ export const addItemToWishList = async (params: AddWishItemParams) => {
 
   if (pushed) return pushed;
 
-  return WishList.findOne(filter as any);
+  return WishList.findOne(queryFilter as any);
 };

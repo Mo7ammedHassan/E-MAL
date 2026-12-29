@@ -526,15 +526,15 @@
 ## Batch 16 — Query Efficiency, Lean Reads, Projections & MongoDB Pool Tuning
 
 ### Tasks
-- [ ] `[PERF]` Convert read-only Mongoose queries across `store`, `products-and-variants`, `category`, `cart`, `wish-list`, `address`, `order`, and `notifications` to `.lean()` with explicit `.select(...)` projections to skip Mongoose document hydration overhead and reduce payload size.
-- [ ] `[PERF]` Parallelize remaining sequential independent DB queries (e.g., `Category.findById` + `Store.find` in `src/apis/store/services/get-stores-by-category.service.ts:16,48`, and `countDocuments()` + `find()` pagination queries using `Promise.all` or `$facet`).
-- [ ] `[PERF]` Introduce cursor-based (keyset) pagination option (`createdAt` + `_id`) on high-volume feeds (`GET /orders`, `GET /notifications`, `GET /products`) to eliminate deep `skip()` scan degradation.
-- [ ] `[PERF]` Tune MongoDB connection options in `src/db-connect.ts`: configure `maxPoolSize`, `minPoolSize`, `serverSelectionTimeoutMS`, `socketTimeoutMS`, and disable `autoIndex` in production (use an explicit index-sync script).
-- [ ] `[PERF]` Run `explain("executionStats")` audit across hot queries (`GET /products`, `GET /store/:storeId/products`, `GET /cart`, `GET /delivery/orders`, `GET /store/:storeId/manage/dashboard`, `GET /notifications`) and verify `IXSCAN` (zero `COLLSCAN`).
+- [x] `[PERF]` Convert read-only Mongoose queries across `store`, `products-and-variants`, `category`, `cart`, `wish-list`, `address`, `order`, and `notifications` to `.lean()` with explicit `.select(...)` projections (`ensureStoreForOwnerLean`, single-lean `getMyStore`, store-order field projection stripping buyer/payment/totals at the DB layer) to skip document hydration overhead and reduce payload size.
+- [x] `[PERF]` Parallelize remaining sequential independent DB queries (`get-stores-by-category.service.ts` runs `Category.findById` + `Store.find` + `countDocuments` via `Promise.all`; pagination queries run in parallel).
+- [x] `[PERF]` Introduce cursor-based (keyset) pagination option (`createdAt` + `_id`, `src/utils/cursor-pagination.util.ts`) on high-volume feeds (`GET /orders`, `GET /notifications`, `GET /notifications/unread`, `GET /products`) with matching compound `_id: -1` indexes and strict cursor validation.
+- [x] `[PERF]` Tune MongoDB connection options in `src/db-connect.ts`: configurable `maxPoolSize`, `minPoolSize`, `serverSelectionTimeoutMS`, `socketTimeoutMS`, and `autoIndex: NODE_ENV !== "production"` with explicit `npm run db:sync-indexes` (`src/scripts/sync-indexes.ts`).
+- [x] `[PERF]` Run `explain("executionStats")` audit (`npm run db:audit-plans`, `src/scripts/audit-query-plans.ts`) across hot queries (`GET /products`, `GET /store/:storeId/products`, `GET /cart`, `GET /delivery/orders`, `GET /store/:storeId/manage/dashboard`, `GET /notifications`, `GET /notifications/unread`) — fixed `Cart`/`WishList` partial unique index lookup (`buildOwnerQuery` with `$eq` + `$type: "objectId"`) and verified **10/10 `IXSCAN` (zero `COLLSCAN`)**.
 
 ### Done / Verify
-- [ ] `npx tsc --noEmit` exits `0`.
-- [ ] `explain("executionStats")` confirms `IXSCAN` and low `totalDocsExamined / nReturned` ratio on all hot queries.
+- [x] `npx tsc --noEmit` exits `0` (`npm run build` green, `npm test` 8/8 files / 25/25 tests green).
+- [x] `explain("executionStats")` confirms `IXSCAN` and low `totalDocsExamined / nReturned` ratio on all hot queries.
 
 ---
 

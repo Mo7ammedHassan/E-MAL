@@ -27,6 +27,7 @@ export const getAllActiveStores = async (
 
   const [stores, total] = await Promise.all([
     Store.find(filter as any)
+      .select("-__v -deletedAt")
       .populate("categoryId", "name slug")
       .sort({ name: 1 })
       .skip(skip)
@@ -64,6 +65,7 @@ export const getAllStoresAdmin = async (
 
   const [stores, total] = await Promise.all([
     Store.find(query as any)
+      .select("-__v -deletedAt")
       .populate("categoryId", "name slug")
       .populate("ownerId", "name email")
       .sort({ name: 1 })

@@ -4,7 +4,11 @@ import {
   resolveVariantPrice,
 } from "../../products-and-variants/services/resolve-variant-price.util";
 import { mapWishListResponse } from "../../../utils/response-mappers";
-import { buildOwnerFilter, OwnerInput } from "../../../utils/cart-owner.util";
+import {
+  buildOwnerFilter,
+  buildOwnerQuery,
+  OwnerInput,
+} from "../../../utils/cart-owner.util";
 import { loadActiveVariantPricingMap } from "../../../utils/find-active-variant.util";
 
 const attachWishListPricing = async (list: any, at: Date = new Date()) => {
@@ -46,9 +50,11 @@ const attachWishListPricing = async (list: any, at: Date = new Date()) => {
 };
 
 export const getUserWishList = async (owner: OwnerInput) => {
-  const filter = buildOwnerFilter(owner);
+  const queryFilter = buildOwnerQuery(owner);
+  const insertFields = buildOwnerFilter(owner);
 
-  let list = await WishList.findOne(filter as any)
+  let list = await WishList.findOne(queryFilter as any)
+    .select("-__v")
     .populate("userId", "name email")
     .populate("items.productId", "name slug images")
     .populate("items.storeId", "name logo floor")
@@ -57,17 +63,19 @@ export const getUserWishList = async (owner: OwnerInput) => {
   if (!list) {
     try {
       list = await WishList.findOneAndUpdate(
-        filter as any,
-        { $setOnInsert: { ...filter, items: [] } },
+        queryFilter as any,
+        { $setOnInsert: { ...insertFields, items: [] } },
         { upsert: true, returnDocument: "after" },
       )
+        .select("-__v")
         .populate("userId", "name email")
         .populate("items.productId", "name slug images")
         .populate("items.storeId", "name logo floor")
         .lean();
     } catch (err: any) {
       if (err?.code !== 11000) throw err;
-      list = await WishList.findOne(filter as any)
+      list = await WishList.findOne(queryFilter as any)
+        .select("-__v")
         .populate("userId", "name email")
         .populate("items.productId", "name slug images")
         .populate("items.storeId", "name logo floor")
@@ -76,5 +84,5 @@ export const getUserWishList = async (owner: OwnerInput) => {
   }
 
   await attachWishListPricing(list);
-  return mapWishListResponse(list, { includeUser: "userId" in filter });
+  return mapWishListResponse(list, { includeUser: "userId" in insertFields });
 };

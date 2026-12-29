@@ -14,6 +14,7 @@ export const filterProductsSchema = z
       .optional(),
     page: z.coerce.number().int().min(1).max(10000).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
+    cursor: z.string().trim().max(256, "Invalid pagination cursor").optional(),
   })
   .catchall(z.string().max(100, "Filter value is too long"))
   .refine((obj) => Object.keys(obj).length <= 20, {

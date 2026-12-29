@@ -3,7 +3,7 @@ import { Role } from "../../../auth/models/user.model";
 import AppError from "../../../../utils/app-error";
 import { Product } from "../../../products-and-variants/model/products-and-variants.model";
 import { decorateProductPricing } from "./shared/decorate-product-pricing.util";
-import { ensureStoreForOwner } from "./shared/ensure-store-for-owner.util";
+import { ensureStoreForOwnerLean } from "./shared/ensure-store-for-owner.util";
 import { toObjectId } from "../../../../utils/to-object-id.util";
 import { mapProductResponse } from "../../../../utils/response-mappers";
 
@@ -16,10 +16,11 @@ export const getMyStoreProduct = async (
   ownerId: ObjectId | string,
   userRole?: Role,
 ) => {
-  const { sid } = await ensureStoreForOwner(storeId, ownerId, userRole);
+  const { sid } = await ensureStoreForOwnerLean(storeId, ownerId, userRole);
   const pid = toObjectId(productId, "productId");
 
   const product = await Product.findOne({ _id: pid, storeId: sid } as any)
+    .select("-__v")
     .populate("categoryId", "name slug")
     .populate("categoryIds", "name slug")
     .populate("storeId", "name logo floor")

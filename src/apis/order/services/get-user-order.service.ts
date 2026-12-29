@@ -11,7 +11,9 @@ export const getUserOrder = async (
   const uid = toOrderObjectId(userId, "userId");
   const oid = toOrderObjectId(orderId, "orderId");
 
-  const order = await Order.findOne({ _id: oid, userId: uid } as any).lean();
+  const order = await Order.findOne({ _id: oid, userId: uid } as any)
+    .select("-__v -payment.processedWebhookEventIds")
+    .lean();
 
   if (!order) {
     throw new AppError("Order not found", 404);

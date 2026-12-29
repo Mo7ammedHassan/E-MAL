@@ -32,8 +32,13 @@ export const getStoresByCategory = async (
   }
 
   const [category, stores, total] = await Promise.all([
-    Category.findById(objectId).lean(),
-    Store.find(filter as any).sort({ name: 1 }).skip(skip).limit(limit).lean(),
+    Category.findById(objectId).select("name slug").lean(),
+    Store.find(filter as any)
+      .select("-__v -deletedAt")
+      .sort({ name: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
     Store.countDocuments(filter as any),
   ]);
 

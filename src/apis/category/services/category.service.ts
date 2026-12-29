@@ -58,6 +58,7 @@ export const getAllCategories = async (pagination?: PaginationInput) => {
 
   const [categories, total] = await Promise.all([
     Category.find()
+      .select("name slug parentId createdAt updatedAt")
       .collation({ locale: "en", strength: 2 })
       .populate("parentId", "name slug")
       .sort({ name: 1 })
@@ -78,6 +79,7 @@ export const getAllCategories = async (pagination?: PaginationInput) => {
  */
 export const getCategoryById = async (categoryId: ObjectId | string) => {
   const category = await Category.findById(categoryId)
+    .select("name slug parentId createdAt updatedAt")
     .populate("parentId", "name slug")
     .lean();
 

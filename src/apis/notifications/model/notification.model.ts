@@ -49,8 +49,8 @@ const NotificationSchema = new mongoose.Schema<INotification>(
   },
 );
 
-NotificationSchema.index({ recipientId: 1, createdAt: -1 });
-NotificationSchema.index({ recipientId: 1, isRead: 1 });
+NotificationSchema.index({ recipientId: 1, createdAt: -1, _id: -1 });
+NotificationSchema.index({ recipientId: 1, isRead: 1, createdAt: -1, _id: -1 });
 
 const Notification = mongoose.model<INotification>(
   "Notification",

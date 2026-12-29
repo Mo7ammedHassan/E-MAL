@@ -7,6 +7,7 @@ export const getMyAddresses = async (userId: ObjectId | string) => {
   const uid = toObjectId(userId, "user id");
 
   const addresses = await Address.find({ userId: uid } as any)
+    .select("-__v")
     .sort({ isDefault: -1, updatedAt: -1 })
     .lean();
 

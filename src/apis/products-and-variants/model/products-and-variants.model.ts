@@ -174,9 +174,9 @@ productSchema.index({
   "variants.attributes.value":1
 })
 
-productSchema.index({ storeId: 1, isActive: 1, createdAt: -1 })
+productSchema.index({ storeId: 1, isActive: 1, createdAt: -1, _id: -1 })
 
-productSchema.index({ isActive: 1, createdAt: -1 })
+productSchema.index({ isActive: 1, createdAt: -1, _id: -1 })
 
 productSchema.index({ isActive: 1, salesCount: -1, createdAt: -1 })
 

@@ -2,7 +2,7 @@ import { ObjectId } from "mongoose";
 import Cart from "../models/cart.model";
 import AppError from "../../../utils/app-error";
 import { toObjectId } from "../../../utils/to-object-id.util";
-import { buildOwnerFilter, OwnerScope } from "../../../utils/cart-owner.util";
+import { buildOwnerQuery, OwnerScope } from "../../../utils/cart-owner.util";
 
 type DecreaseCartItemParams = {
   variantId: ObjectId | string;
@@ -17,10 +17,10 @@ export const decreaseCartItem = async (params: DecreaseCartItemParams) => {
   const { variantId, quantity = 1 } = params;
   const filter =
     "owner" in params && params.owner
-      ? buildOwnerFilter(params.owner)
+      ? buildOwnerQuery(params.owner)
       : "sessionId" in params && params.sessionId
-        ? buildOwnerFilter({ sessionId: params.sessionId })
-        : buildOwnerFilter({ userId: (params as any).userId });
+        ? buildOwnerQuery({ sessionId: params.sessionId })
+        : buildOwnerQuery({ userId: (params as any).userId });
   const vid = toObjectId(String(variantId), "variantId");
 
   if (!Number.isInteger(quantity) || quantity < 1) {

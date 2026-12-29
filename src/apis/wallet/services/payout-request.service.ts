@@ -9,7 +9,10 @@ import {
 import { toObjectId } from "../../../utils/to-object-id.util";
 import { Role } from "../../auth/models/user.model";
 import Store from "../../store/models/store.model";
-import { ensureStoreForOwner } from "../../store/products/services/shared/ensure-store-for-owner.util";
+import {
+  ensureStoreForOwner,
+  ensureStoreForOwnerLean,
+} from "../../store/products/services/shared/ensure-store-for-owner.util";
 import PayoutMethod, {
   maskAccountReference,
 } from "../models/payout-method.model";
@@ -165,7 +168,7 @@ export const listStorePayoutRequests = async (
     );
     if (!exists) throw new AppError("Store not found", 404);
   } else {
-    await ensureStoreForOwner(storeId, requesterId as any, requesterRole);
+    await ensureStoreForOwnerLean(storeId, requesterId as any, requesterRole);
   }
 
   const { page, limit, skip } = resolvePagination(pagination);

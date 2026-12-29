@@ -43,6 +43,8 @@
     "typecheck": "tsc --noEmit",
     "db:local": "\"C:\\Program Files\\MongoDB\\Server\\8.0\\bin\\mongod.exe\" --replSet rs0 --port 27018 --bind_ip 127.0.0.1 --dbpath .mongodb-data",
     "db:seed": "tsx src/scripts/seed-local.ts",
+    "db:sync-indexes": "tsx src/scripts/sync-indexes.ts",
+    "db:audit-plans": "tsx src/scripts/audit-query-plans.ts",
     "openapi:generate": "tsx src/scripts/generate-openapi.ts",
     "test": "vitest run",
     "test:watch": "vitest"

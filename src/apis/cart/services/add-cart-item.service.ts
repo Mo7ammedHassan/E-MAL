@@ -2,7 +2,11 @@ import { ObjectId } from "mongoose";
 import Cart from "../models/cart.model";
 import AppError from "../../../utils/app-error";
 import { findActiveVariant } from "../../../utils/find-active-variant.util";
-import { buildOwnerFilter, OwnerScope } from "../../../utils/cart-owner.util";
+import {
+  buildOwnerFilter,
+  buildOwnerQuery,
+  OwnerScope,
+} from "../../../utils/cart-owner.util";
 import { MAX_CART_ITEM_QUANTITY } from "../validations/cart.validation";
 
 type AddCartItemParams = {
@@ -14,11 +18,14 @@ type AddCartItemParams = {
   | { owner: OwnerScope; userId?: undefined; sessionId?: undefined }
 );
 
-const ensureCartExists = async (filter: { userId: any } | { sessionId: any }) => {
+const ensureCartExists = async (
+  queryFilter: Record<string, unknown>,
+  insertFields: { userId: any } | { sessionId: any },
+) => {
   try {
     await Cart.findOneAndUpdate(
-      filter as any,
-      { $setOnInsert: { ...filter, items: [] } },
+      queryFilter as any,
+      { $setOnInsert: { ...insertFields, items: [] } },
       { upsert: true, returnDocument: "after" },
     );
   } catch (err: any) {
@@ -28,12 +35,14 @@ const ensureCartExists = async (filter: { userId: any } | { sessionId: any }) =>
 
 export const addItemToCart = async (params: AddCartItemParams) => {
   const { variantId, quantity = 1 } = params;
-  const filter =
+  const ownerInput =
     "owner" in params && params.owner
-      ? buildOwnerFilter(params.owner)
+      ? params.owner
       : "sessionId" in params && params.sessionId
-        ? buildOwnerFilter({ sessionId: params.sessionId })
-        : buildOwnerFilter({ userId: (params as any).userId });
+        ? { sessionId: params.sessionId }
+        : { userId: (params as any).userId };
+  const queryFilter = buildOwnerQuery(ownerInput);
+  const insertFields = buildOwnerFilter(ownerInput);
 
   if (!Number.isInteger(quantity) || quantity < 1) {
     throw new AppError("Quantity must be at least 1", 400);
@@ -61,12 +70,12 @@ export const addItemToCart = async (params: AddCartItemParams) => {
     ? Math.min(MAX_CART_ITEM_QUANTITY, availableStock)
     : MAX_CART_ITEM_QUANTITY;
 
-  await ensureCartExists(filter);
+  await ensureCartExists(queryFilter, insertFields);
 
   const tryIncrement = () =>
     Cart.findOneAndUpdate(
       {
-        ...filter,
+        ...queryFilter,
         items: {
           $elemMatch: {
             variantId: vid,
@@ -83,7 +92,7 @@ export const addItemToCart = async (params: AddCartItemParams) => {
 
   const pushed = await Cart.findOneAndUpdate(
     {
-      ...filter,
+      ...queryFilter,
       "items.variantId": { $ne: vid },
     } as any,
     {
