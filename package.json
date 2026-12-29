@@ -55,6 +55,7 @@
     "db:sync-indexes": "tsx src/scripts/sync-indexes.ts",
     "db:audit-plans": "tsx src/scripts/audit-query-plans.ts",
     "perf:bench": "tsx src/scripts/load-benchmark.ts",
+    "perf:suite": "tsx src/scripts/perf-suite.ts",
     "openapi:generate": "tsx src/scripts/generate-openapi.ts",
     "test": "vitest run",
     "test:watch": "vitest"
