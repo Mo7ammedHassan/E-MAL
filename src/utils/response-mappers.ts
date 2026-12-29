@@ -334,6 +334,8 @@ export const mapUserResponse = (user: any) => {
   const next: any = toPlainObject(user);
   delete next.hashPassword;
   delete next.password;
+  delete next.tokenVersion;
+  delete next.passwordChangedAt;
   delete next.__v;
   delete next.deletedAt;
 

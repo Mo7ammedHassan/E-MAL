@@ -1,21 +1,31 @@
 import rateLimit from "express-rate-limit";
 
-// 5 attempts per 15 minutes for sensitive endpoints
-export const authSensitiveLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: "Too many requests from this IP, please try again later.",
-});
+const DEFAULT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
-// higher limit for token refresh endpoint to avoid blocking legitimate clients
-export const refreshLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: "Too many refresh requests, slow down.",
-});
+export const createAuthLimiter = (
+  max = 5,
+  windowMs = DEFAULT_WINDOW_MS,
+  message = "Too many requests from this IP, please try again later.",
+) =>
+  rateLimit({
+    windowMs,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      status: "fail",
+      message,
+    },
+  });
 
-export default authSensitiveLimiter;
+// Default factory helper for backward compatibility (prefer per-route instances via createAuthLimiter).
+export const authSensitiveLimiter = createAuthLimiter(5);
+
+// Higher limit for token refresh endpoint to avoid blocking legitimate clients.
+export const refreshLimiter = createAuthLimiter(
+  100,
+  DEFAULT_WINDOW_MS,
+  "Too many refresh requests, slow down.",
+);
+
+export default createAuthLimiter;

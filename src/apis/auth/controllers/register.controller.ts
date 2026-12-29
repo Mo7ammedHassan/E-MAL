@@ -2,22 +2,22 @@ import { NextFunction, Request, RequestHandler, Response } from "express";
 import { IRequestUser, IResponseUser } from "../types/register.types";
 import registerUser from "../services/register.service";
 import AppError from "../../../utils/app-error";
-import cookieOptions from "../../../options/cookie-options";
+import { getRefreshCookieOptions } from "../../../options/cookie-options";
+import { mapUserResponse } from "../../../utils/response-mappers";
 
-
-const register: RequestHandler<{}, IResponseUser/*, IRequestUser*/> = async (
+const register: RequestHandler<{}, { status: string; token: string; data: { user: IResponseUser } }, IRequestUser> = async (
   req: Request,
   res: Response,
   next: NextFunction,
 ) => {
   try {
-    const { email, password, name , phoneNumber} = req.body;
+    const { email, password, name, phoneNumber } = req.body;
 
     if (!email || !password || !name) {
       throw new AppError("Missing required fields", 400);
     }
 
-    const user = await registerUser(
+    const result = await registerUser(
       email,
       password,
       name,
@@ -26,17 +26,13 @@ const register: RequestHandler<{}, IResponseUser/*, IRequestUser*/> = async (
       (req.headers["user-agent"] as string) || null,
     );
 
-    res.cookie("refreshToken", user.refreshToken, cookieOptions);
+    res.cookie("refreshToken", result.refreshToken, getRefreshCookieOptions());
 
-    res.status(200).json({
+    res.status(201).json({
       status: "success",
-      token: user.token,
+      token: result.token,
       data: {
-        user: {
-          id: user.user.id,
-          name: user.user.name,
-          email: user.user.email,
-        },
+        user: mapUserResponse(result.user),
       },
     });
   } catch (err: any) {

@@ -1,9 +1,20 @@
-import jwt from "jsonwebtoken"
+import crypto from "crypto";
+import jwt from "jsonwebtoken";
 import { ObjectId } from "mongoose";
-const generateToken = (id: ObjectId,secretKey : string,JWT_EXPIRES:string): string => {
 
-  return jwt.sign({ id }, secretKey as string, {
-    expiresIn: JWT_EXPIRES as jwt.SignOptions["expiresIn"],
+export type AuthTokenType = "access" | "refresh";
+
+const generateToken = (
+  id: ObjectId | string,
+  secretKey: string,
+  expiresIn: string,
+  type: AuthTokenType,
+  tokenVersion = 0,
+): string => {
+  return jwt.sign({ id: String(id), type, tokenVersion }, secretKey, {
+    algorithm: "HS256",
+    expiresIn: expiresIn as jwt.SignOptions["expiresIn"],
+    jwtid: crypto.randomUUID(),
   });
 };
 

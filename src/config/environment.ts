@@ -2,27 +2,76 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const PORT = +(process.env.PORT || 4000);
+const parsePositiveInt = (
+  raw: string | undefined,
+  fallback: number,
+  name: string,
+): number => {
+  if (!raw || raw.trim() === "") {
+    return fallback;
+  }
+  const trimmed = raw.split("#")[0].replace(/;+$/, "").trim();
+  if (trimmed === "") {
+    return fallback;
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(
+      `Environment variable ${name} must be a positive integer (received invalid value).`,
+    );
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(
+      `Environment variable ${name} must be a positive integer.`,
+    );
+  }
+  return parsed;
+};
+
+const requireSecret = (name: string): string => {
+  const value = process.env[name]?.trim();
+  if (!value || value.length < 32) {
+    throw new Error(
+      `Environment variable ${name} is required and must be at least 32 characters long.`,
+    );
+  }
+  return value;
+};
+
+const PORT = parsePositiveInt(process.env.PORT, 4000, "PORT");
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
-const JWT_SECRET_KEY = process.env.JWT_SECRET_KEY || "secret-key";
+const JWT_SECRET_KEY = requireSecret("JWT_SECRET_KEY");
+const JWT_REFRESH_SECRET_KEY = requireSecret("JWT_REFRESH_SECRET_KEY");
+const TOKEN_HASH_SECRET = requireSecret("TOKEN_HASH_SECRET");
 
-const JWT_REFRESH_SECRET_KEY =
-  process.env.JWT_REFRESH_SECRET_KEY || "secret-key";
+if (
+  new Set([JWT_SECRET_KEY, JWT_REFRESH_SECRET_KEY, TOKEN_HASH_SECRET]).size !== 3
+) {
+  throw new Error(
+    "JWT_SECRET_KEY, JWT_REFRESH_SECRET_KEY, and TOKEN_HASH_SECRET must all be distinct secrets.",
+  );
+}
 
-const TOKEN_EXPIRES = +(process.env.TOKEN_EXPIRES|| 900000); //15 minutes;
+const TOKEN_EXPIRES = parsePositiveInt(
+  process.env.TOKEN_EXPIRES,
+  900000,
+  "TOKEN_EXPIRES",
+); // 15 minutes
 
 const TOKEN_EXPIRES_STRING = process.env.TOKEN_EXPIRES_STRING || "15m";
 
-const REFRESH_TOKEN_EXPIRES = +(
-  process.env.REFRESH_TOKEN_EXPIRES || 1296000000
+const REFRESH_TOKEN_EXPIRES = parsePositiveInt(
+  process.env.REFRESH_TOKEN_EXPIRES,
+  1296000000,
+  "REFRESH_TOKEN_EXPIRES",
 ); // 15 days
 
 const REFRESH_TOKEN_EXPIRES_STRING =
   process.env.REFRESH_TOKEN_EXPIRES_STRING || "15d";
 
-const BCRYPT_SALT = +(process.env.BCRYPT_SALT || 10);
+const BCRYPT_SALT = parsePositiveInt(process.env.BCRYPT_SALT, 10, "BCRYPT_SALT");
 
 const NODE_ENV = process.env.NODE_ENV || "development";
 
@@ -56,7 +105,9 @@ const EMAIL_PASSWORD = process.env.EMAIL_PASSWORD;
 
 const BASE_URL = process.env.BASE_URL;
 
-const TOKEN_HASH_SECRET = process.env.TOKEN_HASH_SECRET;
+const FRONTEND_URL = (
+  process.env.FRONTEND_URL || "http://localhost:3000"
+).replace(/\/+$/, "");
 
 const environment = {
   PORT,
@@ -75,6 +126,7 @@ const environment = {
   EMAIL_USER,
   EMAIL_PASSWORD,
   BASE_URL,
+  FRONTEND_URL,
   TOKEN_HASH_SECRET,
 };
 

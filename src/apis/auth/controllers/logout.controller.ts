@@ -1,24 +1,28 @@
-import { CookieOptions, Request, RequestHandler, Response } from "express";
-import environment from "../../../config/environment";
-import cookieOptions from "../../../options/cookie-options";
+import { NextFunction, Request, RequestHandler, Response } from "express";
+import { clearRefreshCookieOptions } from "../../../options/cookie-options";
 import logoutUser from "../services/logout.service";
 
-
-const logout: RequestHandler<{}, string> = async (
+const logout: RequestHandler = async (
   req: Request,
   res: Response,
+  next: NextFunction,
 ) => {
-  const { refreshToken } = req.cookies;
+  try {
+    const refreshToken = req.cookies?.refreshToken;
 
-  if (!refreshToken) {
-    return res.status(200).json("cookies not found");
+    if (refreshToken) {
+      await logoutUser(refreshToken);
+    }
+
+    res.clearCookie("refreshToken", clearRefreshCookieOptions);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Logged out successfully",
+    });
+  } catch (err: any) {
+    next(err);
   }
-
-  await logoutUser(refreshToken);
-
-  res.clearCookie("refreshToken", cookieOptions);
-
-  res.status(200).json("Logout successfully");
 };
 
 export default logout;

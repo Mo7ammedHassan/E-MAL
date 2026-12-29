@@ -1,33 +1,33 @@
 import mongoose, { ObjectId } from "mongoose";
 
 export enum TokenTypes {
-        VERIFICATION = "verify",
-        PASSWORD_RESET = "reset",
-    }
+  VERIFICATION = "verify",
+  PASSWORD_RESET = "reset",
+}
 
 export interface IVerifyTokens {
-    _id: string;
-    token: string;
-    type: TokenTypes;
-    createdAt: Date;
-    updatedAt: Date;
-    expiresAt: Date;
-    used: boolean;
-    userId: ObjectId;
-    verifiedAt?: Date;
+  _id: mongoose.Types.ObjectId;
+  token: string;
+  type: TokenTypes;
+  createdAt: Date;
+  updatedAt: Date;
+  expiresAt: Date;
+  used: boolean;
+  attempts: number;
+  userId: ObjectId;
+  verifiedAt?: Date | null;
 }
 
 export const VerifyTokensSchema = new mongoose.Schema<IVerifyTokens>(
-    {
-      userId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-        required: true,
-      },
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
     token: {
       type: String,
       required: true,
-      unique: true,
     },
     type: {
       type: String,
@@ -42,6 +42,10 @@ export const VerifyTokensSchema = new mongoose.Schema<IVerifyTokens>(
       type: Boolean,
       default: false,
     },
+    attempts: {
+      type: Number,
+      default: 0,
+    },
     verifiedAt: {
       type: Date,
       default: null,
@@ -51,6 +55,8 @@ export const VerifyTokensSchema = new mongoose.Schema<IVerifyTokens>(
     timestamps: true,
   },
 );
+
+VerifyTokensSchema.index({ userId: 1, type: 1, used: 1 });
 
 const VerifyTokens = mongoose.model("VerifyTokens", VerifyTokensSchema);
 

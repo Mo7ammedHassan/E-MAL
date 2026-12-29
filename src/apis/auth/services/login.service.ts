@@ -5,6 +5,10 @@ import createAuthTokens from "../../../utils/auth-tokens";
 import hashRefreshToken from "../../../utils/hash-refresh-token";
 import User from "../models/user.model";
 
+// Equalizes timing when logging in with an unknown email address.
+const DUMMY_PASSWORD_HASH =
+  "$2b$10$CwTycUXWue0Thq9StjUM0uJ8uT8K6R1c0C8aC4M7xV3K8V0v2m2uW";
+
 const loginUser = async (
   email: string,
   password: string,
@@ -13,25 +17,30 @@ const loginUser = async (
 ) => {
   const user = await User.findOne({ email }).select("+hashPassword");
   if (!user) {
-    throw new AppError("User not found", 400);
-  }
-  if (user.isActive === false) {
-    throw new AppError(
-      "User is deactivated please login and reset your password to reactivate",
-      400,
-    );
+    await bcrypt.compare(password, DUMMY_PASSWORD_HASH);
+    throw new AppError("Invalid email or password", 401);
   }
 
   const isPasswordMatch = await bcrypt.compare(password, user.hashPassword);
   if (!isPasswordMatch) {
-    throw new AppError("Invalid password", 400);
+    throw new AppError("Invalid email or password", 401);
   }
 
-  const { token, refreshToken, expiresAt } = await createAuthTokens(user._id);
+  if (user.isActive !== true || user.deletedAt !== null) {
+    throw new AppError(
+      "Your account is deactivated. Please contact support.",
+      403,
+    );
+  }
+
+  const { token, refreshToken, expiresAt } = createAuthTokens(
+    user._id,
+    user.tokenVersion ?? 0,
+  );
 
   const hashedRefreshToken = hashRefreshToken(refreshToken);
 
-  // Create a new session for this device (do not overwrite existing sessions)
+  // Create a new session for this device (do not overwrite existing sessions).
   await LoginSession.create({
     refreshToken: hashedRefreshToken,
     expiresAt,

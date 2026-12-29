@@ -1,8 +1,8 @@
-import { ObjectId } from "mongoose";
+import mongoose, { ObjectId } from "mongoose";
+import bcrypt from "bcrypt";
 import environment from "../../../config/environment";
 import AppError from "../../../utils/app-error";
 import User from "../../auth/models/user.model";
-import bcrypt from "bcrypt";
 import LoginSession from "../../auth/models/loginSession.model";
 import createAuthTokens from "../../../utils/auth-tokens";
 import hashRefreshToken from "../../../utils/hash-refresh-token";
@@ -12,25 +12,29 @@ const changePassword = async (
   oldPassword: string,
   newPassword: string,
   confirmNewPassword: string,
+  ip?: string | null,
+  userAgent?: string | null,
 ) => {
-  const user = await User.findById(id).select("+hashPassword");
-
-  if (!user) {
-    throw new AppError("User not found", 400);
-  }
-
-  const isPasswordMatch = await bcrypt.compare(oldPassword, user.hashPassword);
-
-  if (!isPasswordMatch) {
-    throw new AppError("Invalid old password", 401);
-  }
-
   if (oldPassword === newPassword) {
-    throw new AppError("New password cannot be the same as the old password", 401);
+    throw new AppError(
+      "New password cannot be the same as the old password",
+      400,
+    );
   }
 
   if (newPassword !== confirmNewPassword) {
-    throw new AppError("New password and confirm password do not match", 401);
+    throw new AppError("New password and confirm password do not match", 400);
+  }
+
+  const user = await User.findById(id).select("+hashPassword");
+
+  if (!user || user.isActive !== true || user.deletedAt !== null) {
+    throw new AppError("User account is not available", 401);
+  }
+
+  const isPasswordMatch = await bcrypt.compare(oldPassword, user.hashPassword);
+  if (!isPasswordMatch) {
+    throw new AppError("Invalid old password", 401);
   }
 
   const hashedPassword = await bcrypt.hash(
@@ -38,28 +42,65 @@ const changePassword = async (
     environment.BCRYPT_SALT,
   );
 
-  await user.updateOne({ hashPassword: hashedPassword });
+  const now = new Date();
+  let issuedTokens: {
+    token: string;
+    refreshToken: string;
+    expiresAt: Date;
+  } | null = null;
 
-  const oldSessions = await LoginSession.find({ userId: user._id, revokedAt: null });
+  const sessionDb = await mongoose.startSession();
+  try {
+    await sessionDb.withTransaction(async () => {
+      const updatedUser = await User.findOneAndUpdate(
+        { _id: user._id, isActive: true, deletedAt: null },
+        {
+          $set: { hashPassword: hashedPassword, passwordChangedAt: now },
+          $inc: { tokenVersion: 1 },
+        },
+        { new: true, session: sessionDb },
+      );
 
-  const { token, refreshToken, expiresAt } = await createAuthTokens(user._id);
+      if (!updatedUser) {
+        throw new AppError("User account is not available", 401);
+      }
 
-  const hashedRefreshToken = hashRefreshToken(refreshToken);
+      const issued = createAuthTokens(
+        updatedUser._id,
+        updatedUser.tokenVersion ?? 1,
+      );
+      const hashedRefreshToken = hashRefreshToken(issued.refreshToken);
 
-  // Revoke all existing active sessions
-  if (oldSessions && oldSessions.length > 0) {
-    await LoginSession.updateMany({ userId: user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+      await LoginSession.updateMany(
+        { userId: updatedUser._id, revokedAt: null },
+        { $set: { revokedAt: now } },
+        { session: sessionDb },
+      );
+
+      await new LoginSession({
+        refreshToken: hashedRefreshToken,
+        expiresAt: issued.expiresAt,
+        userId: updatedUser._id,
+        ip: ip || null,
+        userAgent: userAgent || null,
+        lastUsedAt: now,
+      }).save({ session: sessionDb });
+
+      issuedTokens = issued;
+    });
+  } finally {
+    await sessionDb.endSession();
   }
 
-  // Create a new session for the user with the rotated token
-  await LoginSession.create({
-    refreshToken: hashedRefreshToken,
-    expiresAt,
-    userId: user._id,
-    lastUsedAt: new Date(),
-  });
+  if (!issuedTokens) {
+    throw new AppError("Failed to change password", 500);
+  }
 
-  return true;
+  return issuedTokens as {
+    token: string;
+    refreshToken: string;
+    expiresAt: Date;
+  };
 };
 
 export default changePassword;

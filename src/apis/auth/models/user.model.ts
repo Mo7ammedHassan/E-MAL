@@ -17,8 +17,9 @@ export interface IUser {
   hashPassword: string;
   isEmailVerified: boolean;
   isPhoneVerified: boolean;
-  deletedAt: Date;
-  // isPasswordVerified?: boolean;
+  passwordChangedAt?: Date | null;
+  tokenVersion: number;
+  deletedAt: Date | null;
 }
 
 const UserSchema = new Schema<IUser>(
@@ -62,6 +63,14 @@ const UserSchema = new Schema<IUser>(
     isEmailVerified: {
       type: Boolean,
       default: false,
+    },
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
     deletedAt: {
       type: Date,

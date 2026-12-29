@@ -2,6 +2,7 @@ import { Router } from "express";
 import register from "../controllers/register.controller";
 import login from "../controllers/login.controller";
 import validate from "../../../middlewares/validate-body.middleware";
+import validateParams from "../../../middlewares/validate-params.middleware";
 import { loginSchema } from "../validations/login.validation";
 import { registerSchema } from "../validations/register.validation";
 import refreshToken from "../controllers/refresh.controller";
@@ -10,48 +11,69 @@ import forgotPassword from "../controllers/forgot.controller";
 import resetPassword from "../controllers/reset-password.controller";
 import forgotPasswordSchema from "../validations/forgot-password.validation";
 import emailVerification from "../controllers/email-verification.controller";
-
 import {
-  authSensitiveLimiter,
+  createAuthLimiter,
   refreshLimiter,
 } from "../../../middlewares/auth-rate-limit";
 import sendCodeEmailVerification from "../controllers/email-send-code-verification.controller";
-import { emailVerificationSchema, sendCodeEmailVerificationSchema } from "../validations/email-verification.validation";
-import { resetPasswordSchema } from "../validations/reset-password.validation";
+import {
+  emailVerificationSchema,
+  sendCodeEmailVerificationSchema,
+} from "../validations/email-verification.validation";
+import {
+  resetPasswordParamsSchema,
+  resetPasswordSchema,
+} from "../validations/reset-password.validation";
 
 const authRouter = Router();
 
+// Dedicated per-route buckets so legitimate flows (register -> verify -> login -> logout)
+// do not exhaust a single shared IP quota.
 authRouter.post(
   "/register",
-  /*authSensitiveLimiter ,*/ validate(registerSchema),
+  createAuthLimiter(10),
+  validate(registerSchema),
   register,
 );
 
 authRouter.post(
   "/login",
-  /*authSensitiveLimiter,*/ validate(loginSchema),
+  createAuthLimiter(10),
+  validate(loginSchema),
   login,
 );
 
 authRouter.post("/refresh", refreshLimiter, refreshToken);
 
-authRouter.get("/logout", /* authSensitiveLimiter,*/ logout);
+authRouter.post("/logout", createAuthLimiter(30), logout);
 
 authRouter.post(
   "/forgot-password",
+  createAuthLimiter(5),
   validate(forgotPasswordSchema),
   forgotPassword,
 );
+
 authRouter.post(
   "/reset-password/:token",
+  createAuthLimiter(5),
+  validateParams(resetPasswordParamsSchema),
   validate(resetPasswordSchema),
   resetPassword,
 );
 
-authRouter.post("/send-code-email-verification", validate(sendCodeEmailVerificationSchema),sendCodeEmailVerification);
+authRouter.post(
+  "/send-code-email-verification",
+  createAuthLimiter(5),
+  validate(sendCodeEmailVerificationSchema),
+  sendCodeEmailVerification,
+);
 
-authRouter.patch("/email-verification", validate(emailVerificationSchema), emailVerification);
-
-// authRouter.post("/change-password", changePassword);/// related to user
+authRouter.patch(
+  "/email-verification",
+  createAuthLimiter(10),
+  validate(emailVerificationSchema),
+  emailVerification,
+);
 
 export default authRouter;

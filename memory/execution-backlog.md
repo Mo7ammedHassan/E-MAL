@@ -32,7 +32,7 @@
 |---|---|---|---|---|
 | Batch 1 | Part 1 — Existing Code | Repo Hygiene, Build Config, Swagger Scrub & Git Baseline | P0 | `[x] Done` |
 | Batch 2 | Part 1 — Existing Code | Core Express 5 Middleware, Error Handling, CORS, Slugs & Response Mappers | P0 | `[x] Done` |
-| Batch 3 | Part 1 — Existing Code | Auth, Sessions, Passwords & Account Security | P0 | `[ ] Pending` |
+| Batch 3 | Part 1 — Existing Code | Auth, Sessions, Passwords & Account Security | P0 | `[x] Done` |
 | Batch 4 | Part 1 — Existing Code | Notifications & Socket.IO Fixes | P0 | `[ ] Pending` |
 | Batch 5 | Part 1 — Existing Code | Store, Products & Categories Fixes | P0 | `[ ] Pending` |
 | Batch 6 | Part 1 — Existing Code | Cart, Wishlist & Address Fixes | P0 | `[ ] Pending` |
@@ -134,44 +134,44 @@
 ## Batch 3 — Auth, Sessions, Passwords & Account Security
 
 ### Tasks
-- [ ] `[SEC-CRITICAL]` Harden JWT/token secrets & claims:
+- [x] `[SEC-CRITICAL]` Harden JWT/token secrets & claims:
   - Remove identical hardcoded `"secret-key"` fallbacks in `src/config/environment.ts:9-12`; fail fast on startup if `JWT_SECRET_KEY`, `JWT_REFRESH_SECRET_KEY`, or `TOKEN_HASH_SECRET` are missing, too short, or identical.
   - Add `type: "access" | "refresh"` and unique `jti` (e.g., `crypto.randomUUID()`) in `src/utils/generate-token.ts:3-8` (also fixes same-second `E11000` collision on `LoginSession.refreshToken`).
   - Pin `algorithms: ["HS256"]` and verify token `type` in `src/utils/jwt-verification.ts:11`.
   - Remove silent unkeyed SHA-256 fallback in `src/utils/hash-refresh-token.ts:10-20` (keep legacy lookup only if migrating existing DB rows explicitly).
   - Clean unused `REFRESH_TOKEN_EXPIRES` / stale `// 7 days` comment / unnecessary `async` in `src/utils/auth-tokens.ts:12-17`.
-- [ ] `[SEC-CRITICAL]` Fix cross-user email verification bypass in `src/apis/auth/services/email-verification.service.ts:16-24`: filter token lookup by `{ userId: user._id, type: "verify", ... }` and explicitly assert `String(code.userId) === String(user._id)`.
-- [ ] `[SEC-CRITICAL]` Harden OTP & verification tokens:
+- [x] `[SEC-CRITICAL]` Fix cross-user email verification bypass in `src/apis/auth/services/email-verification.service.ts:16-24`: filter token lookup by `{ userId: user._id, type: "verify", ... }` and explicitly assert `String(code.userId) === String(user._id)`.
+- [x] `[SEC-CRITICAL]` Harden OTP & verification tokens:
   - Replace `Math.random()` with `crypto.randomInt(100000, 1000000)` in `src/apis/auth/services/token.service.ts:32`.
   - Switch `src/utils/hash-with-crypto.ts:2-8` from unkeyed SHA-256 to HMAC-SHA256 keyed with `environment.TOKEN_HASH_SECRET`.
   - Remove `unique: true` from `VerifyTokens.token` in `src/apis/auth/models/verify-tokens.model.ts:27-45` (prevents cross-user 6-digit `E11000` collisions) and add compound lookup index `{ userId: 1, type: 1, used: 1 }`.
   - Fix `isUsed: false` typo -> `used: false` in `src/apis/auth/services/token.service.ts:43` (and remove unused `verify` import on `L1`).
   - Add max verification-attempt counter/lockout to prevent OTP brute force.
-- [ ] `[SEC-CRITICAL]` Re-enable and apply `authSensitiveLimiter` across ALL sensitive routes in `src/apis/auth/router/auth.route.ts:26,32,38,40-54` (`/register`, `/login`, `/logout`, `/forgot-password`, `/reset-password/:token`, `/send-code-email-verification`, `/email-verification`) and `src/apis/user/router/user.router.ts:11` (`/user/change-password`).
-- [ ] `[SEC-CRITICAL]` Enforce account status & token revocation everywhere:
+- [x] `[SEC-CRITICAL]` Re-enable and apply `authSensitiveLimiter` across ALL sensitive routes in `src/apis/auth/router/auth.route.ts:26,32,38,40-54` (`/register`, `/login`, `/logout`, `/forgot-password`, `/reset-password/:token`, `/send-code-email-verification`, `/email-verification`) and `src/apis/user/router/user.router.ts:11` (`/user/change-password`).
+- [x] `[SEC-CRITICAL]` Enforce account status & token revocation everywhere:
   - Check `currentUser.isActive === true` and `currentUser.deletedAt === null` in `src/middlewares/authentication.ts:24-39`, `src/apis/auth/services/refresh.service.ts:53-57`, and `src/socket/socket.server.ts:15-39` (Socket currently doesn't query `User` at all).
   - Track/verify `passwordChangedAt` (or `tokenVersion`) against `decoded.iat` so stolen access tokens die after password change/reset.
   - Fix `startsWith("Bearer ")` (with trailing space) and catch invalid `decoded.id` (`401` instead of `BSONError` `500`) in `authentication.ts:12,23`.
   - Standardize `src/middlewares/authorized.ts:10,13` to delegate errors via `AppError` (consistent `status: "fail"`).
-- [ ] `[SEC-HIGH]` Fix refresh token flow in `src/apis/auth/services/refresh.service.ts:22-70`:
+- [x] `[SEC-HIGH]` Fix refresh token flow in `src/apis/auth/services/refresh.service.ts:22-70`:
   - Call `jwt.verify` with `JWT_REFRESH_SECRET_KEY`, `algorithms: ["HS256"]`, and assert `type === "refresh"`.
   - Explicitly check `session.expiresAt > new Date()` (don't rely solely on MongoDB's ~60s TTL sweep).
   - Wrap old session revocation + new session creation in a MongoDB transaction (avoids accidental reuse-detection lockout if `create` fails).
-- [ ] `[BUG]` Fix cookie expiry & logout:
+- [x] `[BUG]` Fix cookie expiry & logout:
   - Replace startup-frozen `expires: new Date(Date.now() + ...)` in `src/options/cookie-options.ts:4-9` with dynamic `maxAge: environment.REFRESH_TOKEN_EXPIRES` (or factory function).
   - Fix `src/apis/auth/controllers/logout.controller.ts:14-21`: return structured `{ status, message }` JSON instead of bare strings, remove `expires` from `res.clearCookie` options (Express 5 deprecation), remove unused imports `CookieOptions`/`environment`.
   - Change `GET /auth/logout` -> `POST /auth/logout` in `src/apis/auth/router/auth.route.ts:38`.
-- [ ] `[SEC-HIGH]` Fix password reset flow:
+- [x] `[SEC-HIGH]` Fix password reset flow:
   - Wire `src/apis/auth/services/logoutAllDevices.service.ts` into `src/apis/auth/services/reset-password.service.ts:12-35` so stolen refresh tokens are revoked.
   - Consume the reset token atomically (`findOneAndDelete` / `findOneAndUpdate`) before slow `bcrypt.hash` to eliminate TOCTOU token reuse race; remove redundant `markTokenUsed` right before `deleteOne()` (`L30-32`).
   - Invalidate prior unused reset tokens for the same user in `src/apis/auth/services/request-password-reset.service.ts:12`.
   - Fix broken `resetUrl` in `src/apis/auth/services/email-forgot-password.service.ts:7` (currently points to backend `POST` endpoint -> 404 on click; point to `FRONTEND_URL` from `environment.ts` instead of raw `process.env.BASE_URL`).
   - Fix CWD-dependent template paths (`"./src/apis/auth/templates/..."`) in `email-forgot-password.service.ts:7-12` and `email-send-code-verification.service.ts:19-22` using `path.join(__dirname, "../templates/...")`.
   - Resolve deactivated account reactivation mismatch (`login.service.ts:18-22`, `register.service.ts:35-40`, `reset-password.service.ts:28`): either reactivate on verified reset (`isActive: true`) or update error messages to instruct contacting support.
-- [ ] `[BUG]` Fix `change-password` flow (`src/apis/user/services/change-password.service.ts:29-62`, `src/apis/user/controller/change-password.controller.ts:18-28`):
+- [x] `[BUG]` Fix `change-password` flow (`src/apis/user/services/change-password.service.ts:29-62`, `src/apis/user/controller/change-password.controller.ts:18-28`):
   - Return the newly created `{ token, refreshToken }` from the service, set the new `refreshToken` cookie in the controller, and return the new access `token` (stops immediate reuse-detection lockout).
   - Throw `AppError` with `400` (not `401`) for validation errors and replace plain `new Error(...)` in controller with `AppError`.
-- [ ] `[SEC-MED]` Mitigate enumeration & finish auth consistency fixes:
+- [x] `[SEC-MED]` Mitigate enumeration & finish auth consistency fixes:
   - Return generic messages (and perform dummy `bcrypt.compare` when user is missing) in `login.service.ts:15-28`, `request-password-reset.service.ts:9-11`, `email-send-code-verification.service.ts:11`, and `email-verification.service.ts:10-14`.
   - Add `.max(128)` cap to password fields in `register.validation.ts:17-22`, `reset-password.validation.ts:4-16`, and `change-password.validation.ts:4-23` (matching `login.validation.ts:12`).
   - Add route-level Zod param validation for `:token` on `POST /auth/reset-password/:token`.
@@ -182,13 +182,13 @@
   - Include `phoneNumber` consistently in `register.controller.ts:34-38` (using `mapUserResponse`).
 
 ### Done / Verify
-- [ ] `npx tsc --noEmit` exits `0`.
-- [ ] Cross-user OTP verification returns `400`/`401` (fails).
-- [ ] Two rapid logins in the same second succeed without `E11000`.
-- [ ] Deactivated user is rejected on REST, `/auth/refresh`, and Socket.IO handshake.
-- [ ] `change-password` returns a working new access token & cookie; subsequent `/auth/refresh` succeeds.
-- [ ] `reset-password` revokes all old sessions.
-- [ ] Rate limiter triggers `429` on repeated `/auth/login` or `/auth/email-verification` attempts.
+- [x] `npx tsc --noEmit` exits `0`.
+- [x] Cross-user OTP verification returns `400`/`401` (fails).
+- [x] Two rapid logins in the same second succeed without `E11000`.
+- [x] Deactivated user is rejected on REST, `/auth/refresh`, and Socket.IO handshake.
+- [x] `change-password` returns a working new access token & cookie; subsequent `/auth/refresh` succeeds.
+- [x] `reset-password` revokes all old sessions.
+- [x] Rate limiter triggers `429` on repeated `/auth/login` or `/auth/email-verification` attempts.
 
 ---
 

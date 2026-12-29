@@ -1,27 +1,43 @@
-import AppError from "../../../utils/app-error";
+import fs from "fs/promises";
+import path from "path";
 import User from "../models/user.model";
-import VerifyTokens from "../models/verify-tokens.model";
+import VerifyTokens, { TokenTypes } from "../models/verify-tokens.model";
 import { sendEmail } from "./email.service";
 import { createToken } from "./token.service";
-import fs from "fs/promises";
+
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 
 async function sendCodeEmailVerification(email: string) {
-
   const user = await User.findOne({ email });
-  if (!user) {
-    throw new AppError("User not found", 400);
+  if (
+    !user ||
+    user.isActive !== true ||
+    user.deletedAt !== null ||
+    user.isEmailVerified === true
+  ) {
+    return;
   }
 
-  await VerifyTokens.findOneAndDelete({ userId: user._id, type: "verify" });
-  
+  const cooldownCutoff = new Date(Date.now() - OTP_RESEND_COOLDOWN_MS);
+  const recentToken = await VerifyTokens.findOne({
+    userId: user._id,
+    type: TokenTypes.VERIFICATION,
+    expiresAt: { $gt: new Date() },
+    createdAt: { $gt: cooldownCutoff },
+  } as any).lean();
+  if (recentToken) {
+    return;
+  }
+
+  await VerifyTokens.deleteMany({
+    userId: user._id,
+    type: TokenTypes.VERIFICATION,
+  });
+
   const { raw: verifyCode } = await createToken(user._id, "verify", 10);
 
-  // const url = `${BASE_URL}/api/auth/verify-email/${token}`;
-
-  let emailTemplate = await fs.readFile(
-    "./src/apis/auth/templates/email.template.html",
-    "utf-8",
-  );
+  const templatePath = path.join(__dirname, "../templates/email.template.html");
+  let emailTemplate = await fs.readFile(templatePath, "utf-8");
   emailTemplate = emailTemplate.replace(
     /{{\s*VerifyCode\s*}}/g,
     String(verifyCode),
@@ -30,7 +46,7 @@ async function sendCodeEmailVerification(email: string) {
   await sendEmail({
     to: email,
     subject: "Verify your email",
-    text: `Please verify your email`,
+    text: "Please verify your email using the code sent to you.",
     html: emailTemplate,
   });
 }

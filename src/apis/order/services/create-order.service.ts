@@ -28,7 +28,7 @@ export const createOrder = async (input: CreateOrderInput) => {
 
   const [user, address, cart] = await Promise.all([
     User.findOne({ _id: userId, isActive: true, deletedAt: null } as any)
-      .select("name phoneNumber")
+      .select("name phoneNumber isEmailVerified")
       .lean(),
     Address.findOne({ _id: addressId, userId } as any).lean(),
     Cart.findOne({ userId } as any),
@@ -36,6 +36,13 @@ export const createOrder = async (input: CreateOrderInput) => {
 
   if (!user) {
     throw new AppError("User not found", 404);
+  }
+
+  if (!user.isEmailVerified) {
+    throw new AppError(
+      "Please verify your email address before placing an order",
+      403,
+    );
   }
 
   if (!address) {
