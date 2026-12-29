@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import environment from "../../../config/environment";
+import jobQueue from "../../../services/job-queue.service";
 
 export interface SentEmailRecord {
   to: string;
@@ -12,6 +13,12 @@ export const sentEmailsInTest: SentEmailRecord[] = [];
 
 const transporter = nodemailer.createTransport({
   service: environment.EMAIL_HOST,
+  pool: true,
+  maxConnections: 5,
+  maxMessages: 100,
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 20_000,
   auth: {
     user: environment.EMAIL_USER,
     pass: environment.EMAIL_PASSWORD,
@@ -36,4 +43,16 @@ export async function sendEmail({
     html,
     text,
   });
+}
+
+/**
+ * Offloads email dispatch onto the async job queue so HTTP handlers never
+ * block on SMTP network latency.
+ */
+export async function enqueueEmail(record: SentEmailRecord): Promise<void> {
+  await jobQueue.enqueue("email.send", record);
+}
+
+export function closeEmailTransporter(): void {
+  transporter.close();
 }

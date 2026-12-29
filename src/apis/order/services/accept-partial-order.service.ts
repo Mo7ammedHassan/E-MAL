@@ -14,7 +14,7 @@ import {
   invalidateProductCache,
   invalidateStoreDashboardCache,
 } from "../../../services/cache-invalidation.util";
-import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
+import jobQueue from "../../../services/job-queue.service";
 import { ORDER_NOTIFICATION_EVENTS } from "../../notifications/constants/order-notification.constants";
 
 export const acceptPartialOrder = async (
@@ -157,7 +157,10 @@ export const acceptPartialOrder = async (
     nextStatus === "waiting_payment" ||
     nextStatus === "ready_for_delivery"
   ) {
-    await notifyOrderEvent(finalOrder, ORDER_NOTIFICATION_EVENTS.ORDER_READY);
+    await jobQueue.enqueue("order.notify", {
+      orderId: String(finalOrder._id),
+      eventType: ORDER_NOTIFICATION_EVENTS.ORDER_READY,
+    });
   }
 
   return mapOrderResponse(finalOrder.toObject());

@@ -558,17 +558,17 @@
 ## Batch 18 — Async Job Queue, Non-Blocking I/O & Socket.IO Scaling
 
 ### Tasks
-- [ ] `[PERF]` Introduce a background job queue (e.g., BullMQ + Redis) with retry/backoff & dead-letter handling to move slow I/O off the HTTP request path:
-  - Offload SMTP emails (`src/apis/auth/services/email.service.ts`) for registration verification, forgot-password, and future order emails; enable Nodemailer connection pooling (`pool: true`) + explicit SMTP timeouts.
-  - Offload non-critical notification side-effects (multi-store bulk notifications, Web Push, email notifications) from `create-order.service.ts:162`, `cancel-order.service.ts:36`, and `update-order-store-status.service.ts:120,123`.
-  - Schedule background workers for wallet pending-to-available balance releases, abandoned/expired order timeouts, and periodic reconciliation checks.
-- [ ] `[PERF]` Cache email HTML templates in memory after first load instead of running `await fs.readFile(...)` on disk on every email send (`src/apis/auth/services/email-forgot-password.service.ts:9-12`, `src/apis/auth/services/email-send-code-verifcation.service.ts:19-22`).
-- [ ] `[PERF]` Prepare `src/socket/socket.server.ts` for horizontal scaling: add `@socket.io/redis-adapter`, tune `pingInterval`/`pingTimeout`/`maxHttpBufferSize`, and avoid redundant room/socket work.
+- [x] `[PERF]` Introduce a background job queue (`src/services/job-queue.service.ts`: BullMQ + Redis when `REDIS_URL` is configured, non-blocking in-process async fallback with retry/backoff & redacted DLQ) to move slow I/O off the HTTP request path:
+  - Offload SMTP emails (`src/apis/auth/services/email.service.ts`) via `enqueueEmail` for registration verification and forgot-password; enabled Nodemailer connection pooling (`pool: true`, `maxConnections: 5`, `maxMessages: 100`) + explicit SMTP timeouts; sensitive `email.send` jobs use `removeOnComplete: true, removeOnFail: true` in BullMQ.
+  - Offload non-critical notification side-effects (`order.notify`, `notification.create`) from `create-order.service.ts`, `cancel-order.service.ts`, `update-order-store-status.service.ts`, and `accept-partial-order.service.ts`.
+  - Background maintenance workers (`src/services/background-jobs.service.ts`): `expireAbandonedOnlineOrders` (`pending`/`failed`), `releaseEligiblePendingSplits` (non-starving `$lookup` sweep + `{ status: 1, orderId: 1 }` index), and `runLedgerReconciliationCheck` (`.unref()` schedulers started only in `startServer()`).
+- [x] `[PERF]` Cache email HTML templates in memory after first load (`src/apis/auth/services/email-template.service.ts`, deduplicating concurrent initial reads with `path.basename` guard) instead of reading from disk on every email send.
+- [x] `[PERF]` Prepare `src/socket/socket.server.ts` for horizontal scaling: optional `@socket.io/redis-adapter`, tuned `pingInterval`/`pingTimeout`/`maxHttpBufferSize`/`perMessageDeflate: false`, auth cache reuse, room normalization, and clean `closeSocketServer()`.
 
 ### Done / Verify
-- [ ] Auth & order HTTP endpoints no longer block on SMTP latency.
-- [ ] Email templates are read from disk once per process.
-- [ ] Socket.IO events fan out across multiple server instances.
+- [x] Auth & order HTTP endpoints no longer block on SMTP latency (`tests/auth.test.ts` awaits `jobQueue.waitForIdle()`, zero flake).
+- [x] Email templates are read from disk once per process (`tests/batch18-async-queue.test.ts` green).
+- [x] Socket.IO Redis adapter & tuning configured cleanly with safe teardown (`tests/batch18-async-queue.test.ts` green).
 
 ---
 

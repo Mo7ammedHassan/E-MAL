@@ -9,7 +9,7 @@ import {
   toOrderObjectId,
 } from "./order-shared.service";
 import { applyDerivedOrderStatus } from "./recompute-order-status.service";
-import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
+import jobQueue from "../../../services/job-queue.service";
 import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
 import { ORDER_NOTIFICATION_EVENTS } from "../../notifications/constants/order-notification.constants";
 
@@ -188,8 +188,14 @@ export const updateOrderStoreStatus = async (
   await invalidateStoreDashboardCache(sid);
 
   if (inferredStatus === "ready") {
-    await notifyOrderEvent(order, ORDER_NOTIFICATION_EVENTS.ORDER_READY);
+    await jobQueue.enqueue("order.notify", {
+      orderId: String(order._id),
+      eventType: ORDER_NOTIFICATION_EVENTS.ORDER_READY,
+    });
   } else if (inferredStatus === "rejected") {
-    await notifyOrderEvent(order, ORDER_NOTIFICATION_EVENTS.MISSING_ITEMS);
+    await jobQueue.enqueue("order.notify", {
+      orderId: String(order._id),
+      eventType: ORDER_NOTIFICATION_EVENTS.MISSING_ITEMS,
+    });
   }
 };

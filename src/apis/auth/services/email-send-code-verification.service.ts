@@ -1,7 +1,6 @@
-import fs from "fs/promises";
-import path from "path";
 import User from "../models/user.model";
-import { sendEmail } from "./email.service";
+import { enqueueEmail } from "./email.service";
+import { loadEmailTemplate } from "./email-template.service";
 import { issueOrResendToken } from "./token.service";
 
 async function sendCodeEmailVerification(email: string) {
@@ -22,14 +21,13 @@ async function sendCodeEmailVerification(email: string) {
     return;
   }
 
-  const templatePath = path.join(__dirname, "../templates/email.template.html");
-  let emailTemplate = await fs.readFile(templatePath, "utf-8");
-  emailTemplate = emailTemplate.replace(
+  const rawTemplate = await loadEmailTemplate("email.template.html");
+  const emailTemplate = rawTemplate.replace(
     /{{\s*VerifyCode\s*}}/g,
-    String(issued.raw),
+    () => String(issued.raw),
   );
 
-  await sendEmail({
+  await enqueueEmail({
     to: email,
     subject: "Verify your email",
     text: "Please verify your email using the code sent to you.",

@@ -22,13 +22,18 @@ import Rating from "../../src/apis/rating/models/rating.model";
 import Report from "../../src/apis/report/models/report.model";
 import PushSubscription from "../../src/apis/notifications/model/push-subscription.model";
 import { ensureSystemWallets } from "../../src/apis/wallet/services/ledger.service";
-import { sentEmailsInTest } from "../../src/apis/auth/services/email.service";
+import {
+  closeEmailTransporter,
+  sentEmailsInTest,
+} from "../../src/apis/auth/services/email.service";
 import { sentSmsInTest } from "../../src/apis/auth/services/sms.service";
 import {
   sentPushNotificationsInTest,
   waitForPendingExternalNotifications,
 } from "../../src/apis/notifications/services/external-notification.service";
 import cacheService from "../../src/services/cache.service";
+import jobQueue from "../../src/services/job-queue.service";
+import { closeSocketServer } from "../../src/socket/socket.server";
 import environment from "../../src/config/environment";
 
 export const TEST_MONGODB_URI =
@@ -87,6 +92,9 @@ export const connectTestDb = async () => {
 
 export const disconnectTestDb = async () => {
   await waitForPendingExternalNotifications();
+  await jobQueue.close();
+  closeEmailTransporter();
+  await closeSocketServer();
   await cacheService.disconnect();
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
@@ -124,6 +132,7 @@ export const resetTestDatabase = async () => {
   sentPushNotificationsInTest.length = 0;
   await cacheService.clearAll();
   cacheService.resetMetrics();
+  jobQueue.resetForTest();
   await ensureSystemWallets();
 };
 

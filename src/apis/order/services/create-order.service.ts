@@ -26,7 +26,7 @@ import { applyDerivedOrderStatus } from "./recompute-order-status.service";
 import { calculateDeliveryFee } from "./delivery-fee.service";
 import { Product } from "../../products-and-variants/model/products-and-variants.model";
 import { decrementVariantStockOrThrow } from "../../products-and-variants/services/inventory.service";
-import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
+import jobQueue from "../../../services/job-queue.service";
 import { ORDER_NOTIFICATION_EVENTS } from "../../notifications/constants/order-notification.constants";
 
 interface CreateOrderInput {
@@ -256,7 +256,10 @@ export const createOrder = async (input: CreateOrderInput) => {
     ),
   );
 
-  await notifyOrderEvent(createdOrder, ORDER_NOTIFICATION_EVENTS.ORDER_CREATED);
+  await jobQueue.enqueue("order.notify", {
+    orderId: String(finalOrder._id),
+    eventType: ORDER_NOTIFICATION_EVENTS.ORDER_CREATED,
+  });
 
   return mapOrderResponse((createdOrder as InstanceType<typeof Order>).toObject());
 };

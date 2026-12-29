@@ -328,6 +328,28 @@ const AUTH_CACHE_TTL_SECONDS = parsePositiveInt(
   "AUTH_CACHE_TTL_SECONDS",
 );
 
+const rawQueueMode = (process.env.QUEUE_MODE || "auto").trim().toLowerCase();
+if (rawQueueMode !== "auto" && rawQueueMode !== "memory" && rawQueueMode !== "bullmq") {
+  throw new Error(
+    "Environment variable QUEUE_MODE must be 'auto', 'memory', or 'bullmq'.",
+  );
+}
+const QUEUE_MODE: "auto" | "memory" | "bullmq" = rawQueueMode;
+const QUEUE_MAX_RETRIES = parseNonNegativeInt(
+  process.env.QUEUE_MAX_RETRIES,
+  3,
+  "QUEUE_MAX_RETRIES",
+);
+const BACKGROUND_JOBS_ENABLED = parseBooleanEnv(
+  process.env.BACKGROUND_JOBS_ENABLED,
+  NODE_ENV !== "test",
+);
+const UNPAID_ORDER_TIMEOUT_MINUTES = parsePositiveInt(
+  process.env.UNPAID_ORDER_TIMEOUT_MINUTES,
+  60,
+  "UNPAID_ORDER_TIMEOUT_MINUTES",
+);
+
 const KASHIER_MERCHANT_ID = process.env.KASHIER_MERCHANT_ID?.trim() || undefined;
 const KASHIER_API_KEY = process.env.KASHIER_API_KEY?.trim() || undefined;
 const KASHIER_SECRET_KEY = process.env.KASHIER_SECRET_KEY?.trim() || undefined;
@@ -393,6 +415,10 @@ const environment = {
   CACHE_ENABLED,
   CACHE_MAX_MEMORY_ENTRIES,
   AUTH_CACHE_TTL_SECONDS,
+  QUEUE_MODE,
+  QUEUE_MAX_RETRIES,
+  BACKGROUND_JOBS_ENABLED,
+  UNPAID_ORDER_TIMEOUT_MINUTES,
 };
 
 export default environment;

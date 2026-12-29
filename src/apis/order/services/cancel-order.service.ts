@@ -9,8 +9,7 @@ import {
   invalidateProductCache,
   invalidateStoreDashboardCache,
 } from "../../../services/cache-invalidation.util";
-import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
-import { createNotification } from "../../notifications/services";
+import jobQueue from "../../../services/job-queue.service";
 import {
   NotificationEntityType,
   NotificationEvent,
@@ -122,21 +121,19 @@ export const cancelOrder = async (
     finalOrder.stores.map((s) => invalidateStoreDashboardCache(s.storeId)),
   );
 
-  await notifyOrderEvent(finalOrder, ORDER_NOTIFICATION_EVENTS.ORDER_CANCELLED);
+  await jobQueue.enqueue("order.notify", {
+    orderId: String(finalOrder._id),
+    eventType: ORDER_NOTIFICATION_EVENTS.ORDER_CANCELLED,
+  });
 
   if (unassignedRiderId) {
-    await createNotification({
+    await jobQueue.enqueue("notification.create", {
       recipientId: unassignedRiderId,
       title: "Delivery Unassigned",
       message: `Order ${String(finalOrder._id)} was cancelled by the customer.`,
       type: NotificationEvent.order_cancelled,
       entityType: NotificationEntityType.delivery,
-      entityId: finalOrder._id as any,
-    }).catch((err: any) => {
-      console.error(
-        "[CancelOrder] Failed notifying unassigned rider:",
-        err?.message || err,
-      );
+      entityId: String(finalOrder._id),
     });
   }
 

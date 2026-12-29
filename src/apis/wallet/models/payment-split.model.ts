@@ -96,6 +96,7 @@ const PaymentSplitSchema = new Schema<IPaymentSplit>(
 
 PaymentSplitSchema.index({ orderId: 1, storeId: 1 }, { unique: true });
 PaymentSplitSchema.index({ storeId: 1, status: 1, createdAt: -1 });
+PaymentSplitSchema.index({ status: 1, orderId: 1 });
 PaymentSplitSchema.index({ paymentId: 1 });
 
 const PaymentSplit = mongoose.model<IPaymentSplit>(

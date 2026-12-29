@@ -1,4 +1,5 @@
 import environment from "../../../config/environment";
+import jobQueue from "../../../services/job-queue.service";
 import User from "../../auth/models/user.model";
 import { sendEmail } from "../../auth/services/email.service";
 import { NotificationEvent } from "../constants/notification.constants";
@@ -62,8 +63,18 @@ async function retryAsync<T>(
 }
 
 export async function waitForPendingExternalNotifications(): Promise<void> {
-  while (pendingDispatches.size > 0) {
-    await Promise.allSettled(Array.from(pendingDispatches));
+  // Drain both jobQueue and external dispatches until completely idle (handles chained jobs).
+  let madeProgress = true;
+  while (madeProgress || pendingDispatches.size > 0) {
+    madeProgress = false;
+    if (jobQueue.getMetrics().pending > 0) {
+      await jobQueue.waitForIdle();
+      madeProgress = true;
+    }
+    if (pendingDispatches.size > 0) {
+      await Promise.allSettled(Array.from(pendingDispatches));
+      madeProgress = true;
+    }
   }
 }
 

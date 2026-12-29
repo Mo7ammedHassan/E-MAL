@@ -22,6 +22,10 @@ import deliveryRouter from "./apis/order/router/delivery.router";
 import paymentRouter from "./apis/order/router/payment.router";
 import notificationRouter from "./apis/notifications/router/notification.router";
 import { initSocketServer } from "./socket/socket.server";
+import {
+  registerBackgroundJobHandlers,
+  startBackgroundSchedulers,
+} from "./services/background-jobs.service";
 import swaggerDocs from "./config/swagger-docs";
 import userRouter from "./apis/user/router/user.router";
 import walletRouter from "./apis/wallet/router/wallet.router";
@@ -105,9 +109,11 @@ app.use(globalErrorHandler);
 
 const server = createServer(app);
 initSocketServer(server);
+registerBackgroundJobHandlers();
 
 export async function startServer(): Promise<void> {
   await connectDB();
+  startBackgroundSchedulers();
   server.listen(environment.PORT, () => {
     console.log(`Server running on port ${environment.PORT}`);
   });

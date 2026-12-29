@@ -5,6 +5,7 @@ import User, { Role } from "../src/apis/auth/models/user.model";
 import Cart from "../src/apis/cart/models/cart.model";
 import WishList from "../src/apis/wish-list/models/wish-list.model";
 import { sentEmailsInTest } from "../src/apis/auth/services/email.service";
+import jobQueue from "../src/services/job-queue.service";
 import {
   createTestUser,
   disconnectTestDb,
@@ -67,6 +68,7 @@ describe("Auth & Account Security", () => {
       .post("/auth/send-code-email-verification")
       .send({ email: "alpha@emall-test.eg" });
     expect(sendA.status).toBe(200);
+    await jobQueue.waitForIdle();
     const otpEmailA = sentEmailsInTest.find(
       (e) => e.to === "alpha@emall-test.eg",
     );
@@ -157,6 +159,7 @@ describe("Auth & Account Security", () => {
       .post("/auth/forgot-password")
       .send({ email: user.email });
     expect(forgotRes.status).toBe(200);
+    await jobQueue.waitForIdle();
 
     const resetMail = sentEmailsInTest.find((e) => e.to === user.email);
     expect(resetMail).toBeTruthy();
@@ -203,6 +206,7 @@ describe("Auth & Account Security", () => {
       .post("/auth/forgot-password")
       .send({ email: user.email });
     expect(forgotRes.status).toBe(200);
+    await jobQueue.waitForIdle();
 
     const resetMail = sentEmailsInTest.find((e) => e.to === user.email);
     expect(resetMail).toBeTruthy();
