@@ -15,31 +15,27 @@ export interface ICart {
   updatedAt: Date;
 }
 
-const CartItemSchema = new mongoose.Schema<ICartItem>(
-  {
-    productId: {
-      type: mongoose.Schema.Types.ObjectId,
-      required: true,
-      ref: "Product",
-    },
-    variantId: {
-      type: mongoose.Schema.Types.ObjectId,
-      required: true,
-      ref: "Variant",
-    },
-    storeId: {
-      type: mongoose.Schema.Types.ObjectId,
-      required: true,
-      ref: "Store",
-    },
-    quantity: {
-      type: Number,
-      min: 1,
-      default: 1,
-    },
-
+const CartItemSchema = new mongoose.Schema<ICartItem>({
+  productId: {
+    type: mongoose.Schema.Types.ObjectId,
+    required: true,
+    ref: "Product",
   },
-);
+  variantId: {
+    type: mongoose.Schema.Types.ObjectId,
+    required: true,
+  },
+  storeId: {
+    type: mongoose.Schema.Types.ObjectId,
+    required: true,
+    ref: "Store",
+  },
+  quantity: {
+    type: Number,
+    min: 1,
+    default: 1,
+  },
+});
 
 export const CartSchema = new mongoose.Schema<ICart>(
   {

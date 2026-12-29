@@ -1,5 +1,6 @@
 import mongoose, { ObjectId } from "mongoose";
 import AppError from "../../../utils/app-error";
+import { toObjectId as strictToObjectId } from "../../../utils/to-object-id.util";
 import Address from "../model/address.model";
 
 export const MAX_ADDRESSES_PER_USER = 10;
@@ -12,8 +13,12 @@ export const toObjectId = (
     return value;
   }
 
-  if (typeof value === "string" && mongoose.Types.ObjectId.isValid(value)) {
-    return new mongoose.Types.ObjectId(value);
+  if (typeof value === "string") {
+    return strictToObjectId(value, fieldName);
+  }
+
+  if (value && typeof value === "object") {
+    return strictToObjectId(String(value), fieldName);
   }
 
   throw new AppError(`Invalid ${fieldName}`, 400);
@@ -22,11 +27,16 @@ export const toObjectId = (
 export const getOwnedAddressDocument = async (
   userId: ObjectId | mongoose.Types.ObjectId | string,
   addressId: ObjectId | mongoose.Types.ObjectId | string,
+  session?: mongoose.ClientSession,
 ) => {
   const uid = toObjectId(userId, "user id");
   const aid = toObjectId(addressId, "address id");
 
-  const address = await Address.findOne({ _id: aid, userId: uid } as any);
+  const query = Address.findOne({ _id: aid, userId: uid } as any);
+  if (session) {
+    query.session(session);
+  }
+  const address = await query;
   if (!address) {
     throw new AppError("Address not found", 404);
   }

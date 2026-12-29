@@ -20,7 +20,7 @@ This file is a working memory for the current backend state of the `e-mall` proj
 > **Auth Product Decisions (Confirmed 2026-12-29 in Batch 3):**  
 > - **`isEmailVerified`:** Allow login & browsing for unverified users; block **Checkout (`POST /orders`) only** with `403`.  
 > - **`isActive: false`:** `reset-password` must **NOT** reactivate deactivated accounts; login/register/reset-password block deactivated accounts and instruct contacting support. *(Tradeoff: `register` returns `403` for deactivated vs `400` for active conflicts.)*  
-> - **Existing MongoDB note:** Removing `unique: true` from `VerifyTokens.token` requires manually dropping any pre-existing `token_1` unique index (`db.verifytokens.dropIndex("token_1")`).
+> - **Existing MongoDB note:** Removing `unique: true` from `VerifyTokens.token` requires manually dropping any pre-existing `token_1` unique index (`db.verifytokens.dropIndex("token_1")`). Replacing the `Address` unique index with `{ userId, street, city, distanceMark }` (case-insensitive collation) requires dropping any pre-existing `userId_1_street_1_distanceMark_1` index (`db.addresses.dropIndex("userId_1_street_1_distanceMark_1")` or running `Address.syncIndexes()`).
 
 > **Store Order Workspace Decision (2026-12-29):**  
 > Store owners need operational order views + counts + pickup handover state (**Batch 15B** in `memory/execution-backlog.md`). Do NOT collapse `pending`/`rejected`/`cancelled` into one bucket, do NOT conflate `ready` with `picked_up`/`delivered`, and do NOT hide `cancelled`/rider pickup signals from the store owner. Keep embedded `stores[]` inside `Order` (don't split into a separate `StoreOrder` collection prematurely).

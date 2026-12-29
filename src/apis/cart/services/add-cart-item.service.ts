@@ -1,9 +1,9 @@
 import { ObjectId } from "mongoose";
 import Cart from "../models/cart.model";
 import AppError from "../../../utils/app-error";
-import { findVariant } from "./selectVariant.util";
-import mongoose from "mongoose";
-import { attachCartPricing } from "./attach-cart-pricing.util";
+import { findActiveVariant } from "../../../utils/find-active-variant.util";
+import { toObjectId } from "../../../utils/to-object-id.util";
+import { MAX_CART_ITEM_QUANTITY } from "../validations/cart.validation";
 
 interface AddCartItemParams {
   userId: ObjectId | string;
@@ -13,49 +13,55 @@ interface AddCartItemParams {
 
 export const addItemToCart = async (params: AddCartItemParams) => {
   const { userId, variantId, quantity = 1 } = params;
-  if (quantity < 1) {
+  if (!Number.isInteger(quantity) || quantity < 1) {
     throw new AppError("Quantity must be at least 1", 400);
   }
+  if (quantity > MAX_CART_ITEM_QUANTITY) {
+    throw new AppError(
+      `Quantity cannot exceed ${MAX_CART_ITEM_QUANTITY}`,
+      400,
+    );
+  }
 
-  const uid =
-    typeof userId === "string"
-      ? new mongoose.Types.ObjectId(userId)
-      : userId;
-  const { productId, storeId, vid } = await findVariant(variantId);
+  const uid = toObjectId(String(userId), "userId");
+  const { productId, storeId, vid } = await findActiveVariant(variantId);
 
   const cart: any = await Cart.findOne({ userId: uid } as any);
   if (!cart) {
-    // create and push
-    const newCart = await Cart.create({
+    return Cart.create({
       userId: uid,
       items: [
         {
           productId,
-          variantId,
+          variantId: vid,
           storeId,
           quantity,
         },
       ],
     } as any);
-    await attachCartPricing(newCart);
-    return newCart;
   }
 
-  // check if variant already exists in cart
   const existing = cart.items.find(
     (i: any) => i.variantId?.toString() === vid.toString(),
   );
   if (existing) {
-    existing.quantity += quantity;
+    const nextQty = existing.quantity + quantity;
+    if (nextQty > MAX_CART_ITEM_QUANTITY) {
+      throw new AppError(
+        `Maximum quantity per item is ${MAX_CART_ITEM_QUANTITY}`,
+        400,
+      );
+    }
+    existing.quantity = nextQty;
   } else {
     cart.items.push({
       productId,
-      variantId,
+      variantId: vid,
       storeId,
       quantity,
     });
   }
+
   await cart.save();
-  await attachCartPricing(cart);
   return cart;
 };

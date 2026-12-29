@@ -2,7 +2,6 @@ import mongoose, { ObjectId } from "mongoose";
 
 interface IWishListItem {
   _id: string;
-  // to support variant-specific wishlist we store variantId as well
   productId: ObjectId;
   variantId?: ObjectId;
   storeId: ObjectId;
@@ -19,14 +18,15 @@ const wishListItemSchema = new mongoose.Schema<IWishListItem>(
     },
     variantId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Variant",
     },
     storeId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Store",
     },
   },
+  { timestamps: true },
 );
+
 export interface IWishList {
   _id: string;
   userId: ObjectId;

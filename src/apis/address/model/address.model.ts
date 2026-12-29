@@ -55,7 +55,10 @@ const AddressSchema = new mongoose.Schema<IAddress>(
 );
 
 AddressSchema.index({ userId: 1, updatedAt: -1 });
-AddressSchema.index({ userId: 1, street: 1, distanceMark: 1 }, { unique: true });
+AddressSchema.index(
+  { userId: 1, street: 1, city: 1, distanceMark: 1 },
+  { unique: true, collation: { locale: "en", strength: 2 } },
+);
 AddressSchema.index(
   { userId: 1, isDefault: 1 },
   { unique: true, partialFilterExpression: { isDefault: true } },

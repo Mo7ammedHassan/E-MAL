@@ -35,7 +35,7 @@
 | Batch 3 | Part 1 — Existing Code | Auth, Sessions, Passwords & Account Security | P0 | `[x] Done` |
 | Batch 4 | Part 1 — Existing Code | Notifications & Socket.IO Fixes | P0 | `[x] Done` |
 | Batch 5 | Part 1 — Existing Code | Store, Products & Categories Fixes | P0 | `[x] Done` |
-| Batch 6 | Part 1 — Existing Code | Cart, Wishlist & Address Fixes | P0 | `[ ] Pending` |
+| Batch 6 | Part 1 — Existing Code | Cart, Wishlist & Address Fixes | P0 | `[x] Done` |
 | Batch 7 | Part 1 — Existing Code | Order, Delivery & Payment Hardening | P0 | `[ ] Pending` |
 | Batch 8 | Part 1 — Existing Code | Database Indexes & List Pagination | P1 | `[ ] Pending` |
 | Batch 9 | Part 2 — Unimplemented | Inventory / Stock Management & `salesCount` Updates | P1 | `[ ] Pending` |
@@ -264,32 +264,32 @@
 ### Tasks
 
 #### Cart (`src/apis/cart/`)
-- [ ] `[BUG]` Fix `GET /cart` (`src/apis/cart/services/get-user-cart.service.ts:12-22`): uncomment/restore `.populate("userId", ...)` and `.populate("items.storeId", ...)` (or rely cleanly on Batch 2 mapper) so `user` and `store` are not `{}`.
-- [ ] `[SEC-MED]` Require parent `Store` to be `isActive: true, deletedAt: null` in `src/apis/cart/services/selectVariant.util.ts:11-14` and `src/apis/cart/services/attach-cart-pricing.util.ts:43-57`.
-- [ ] `[BUG]` Allow decreasing/removing stale, deactivated, or deleted items in `src/apis/cart/services/decrease-cart-item.service.ts:24` (don't fail with `404 "Variant not found"` when `Product.isActive` is `false`).
-- [ ] `[PERF]` Remove wasted `attachCartPricing(cart)` calls discarded by controllers in `add-cart-item.service.ts:39,59`, `decrease-cart-item.service.ts:46`, and `remove-cart-item.service.ts:26` (or return the priced cart).
-- [ ] `[SEC-MED]` Validate ObjectId format for `variantId` and add sensible max `quantity` cap in `src/apis/cart/validations/cart.validation.ts:4-5`; add `validateParams` in `src/apis/cart/router/cart.router.ts:21-25`.
-- [ ] `[HYGIENE]` Standardize `/item` vs `/items` paths in `src/apis/cart/router/cart.router.ts:20-25` (coordinate with frontend/OpenAPI); remove invalid `ref: "Variant"` on `cart.model.ts:26`.
+- [x] `[BUG]` Fix `GET /cart` (`src/apis/cart/services/get-user-cart.service.ts:12-22`): uncomment/restore `.populate("userId", ...)` and `.populate("items.storeId", ...)` (or rely cleanly on Batch 2 mapper) so `user` and `store` are not `{}`.
+- [x] `[SEC-MED]` Require parent `Store` to be `isActive: true, deletedAt: null` in `src/apis/cart/services/selectVariant.util.ts:11-14` and `src/apis/cart/services/attach-cart-pricing.util.ts:43-57`.
+- [x] `[BUG]` Allow decreasing/removing stale, deactivated, or deleted items in `src/apis/cart/services/decrease-cart-item.service.ts:24` (don't fail with `404 "Variant not found"` when `Product.isActive` is `false`).
+- [x] `[PERF]` Remove wasted `attachCartPricing(cart)` calls discarded by controllers in `add-cart-item.service.ts:39,59`, `decrease-cart-item.service.ts:46`, and `remove-cart-item.service.ts:26` (or return the priced cart).
+- [x] `[SEC-MED]` Validate ObjectId format for `variantId` and add sensible max `quantity` cap in `src/apis/cart/validations/cart.validation.ts:4-5`; add `validateParams` in `src/apis/cart/router/cart.router.ts:21-25`.
+- [x] `[HYGIENE]` Standardize `/item` vs `/items` paths in `src/apis/cart/router/cart.router.ts:20-25` (coordinate with frontend/OpenAPI); remove invalid `ref: "Variant"` on `cart.model.ts:26`.
 
 #### Wishlist (`src/apis/wish-list/`)
-- [ ] `[SEC-MED]` Validate ObjectId format for `variantId` (`src/apis/wish-list/validation/add-item.ts:4`) and add `validateParams` (`src/apis/wish-list/router/wish-list.router.ts:16`).
-- [ ] `[HYGIENE]` Deduplicate `src/apis/wish-list/services/findVariant.util.ts` by reusing shared variant lookup helper with Cart (also enforce parent `Store.isActive: true, deletedAt: null`).
-- [ ] `[BUG]` Handle deleted/inactive items gracefully and include variant pricing/availability flag in `src/apis/wish-list/services/get-wishlist.service.ts:9-22`.
-- [ ] `[BUG]` Add `{ timestamps: true }` to `wishListItemSchema` (`src/apis/wish-list/models/wish-list.model.ts:12-28`) and remove invalid `ref: "Variant"` on `L21`.
+- [x] `[SEC-MED]` Validate ObjectId format for `variantId` (`src/apis/wish-list/validation/add-item.ts:4`) and add `validateParams` (`src/apis/wish-list/router/wish-list.router.ts:16`).
+- [x] `[HYGIENE]` Deduplicate `src/apis/wish-list/services/findVariant.util.ts` by reusing shared variant lookup helper with Cart (also enforce parent `Store.isActive: true, deletedAt: null`).
+- [x] `[BUG]` Handle deleted/inactive items gracefully and include variant pricing/availability flag in `src/apis/wish-list/services/get-wishlist.service.ts:9-22`.
+- [x] `[BUG]` Add `{ timestamps: true }` to `wishListItemSchema` (`src/apis/wish-list/models/wish-list.model.ts:12-28`) and remove invalid `ref: "Variant"` on `L21`.
 
 #### Address (`src/apis/address/`)
-- [ ] `[BUG]` Fix inverted toggle logic in `src/apis/address/services/set-default-address.service.ts:17-19` so `{ isDefault: true }` on an already-default address stays `true` (idempotent).
-- [ ] `[BUG]` Wrap default-address switching (`updateMany` + `create`/`save`) and `MAX_ADDRESSES_PER_USER` check in a MongoDB transaction in `src/apis/address/services/create-address.service.ts:16-48` and `set-default-address.service.ts:21-29`.
-- [ ] `[BUG]` Include `city` (and case-insensitive normalization) in address uniqueness index and checks (`src/apis/address/model/address.model.ts:58`, `create-address.service.ts:22-30`, `update-address.service.ts:18-28`).
-- [ ] `[BUG]` Promote another address to default (if any exist) when deleting the default address in `src/apis/address/services/delete-address.service.ts:4-10`.
-- [ ] `[SEC-MED]` Add `.max(...)` length caps and phone format validation in `src/apis/address/validations/address.validation.ts:6-31`; add `validateParams` in `src/apis/address/router/address.router.ts:22-30`.
+- [x] `[BUG]` Fix inverted toggle logic in `src/apis/address/services/set-default-address.service.ts:17-19` so `{ isDefault: true }` on an already-default address stays `true` (idempotent).
+- [x] `[BUG]` Wrap default-address switching (`updateMany` + `create`/`save`) and `MAX_ADDRESSES_PER_USER` check in a MongoDB transaction in `src/apis/address/services/create-address.service.ts:16-48` and `set-default-address.service.ts:21-29`.
+- [x] `[BUG]` Include `city` (and case-insensitive normalization) in address uniqueness index and checks (`src/apis/address/model/address.model.ts:58`, `create-address.service.ts:22-30`, `update-address.service.ts:18-28`).
+- [x] `[BUG]` Promote another address to default (if any exist) when deleting the default address in `src/apis/address/services/delete-address.service.ts:4-10`.
+- [x] `[SEC-MED]` Add `.max(...)` length caps and phone format validation in `src/apis/address/validations/address.validation.ts:6-31`; add `validateParams` in `src/apis/address/router/address.router.ts:22-30`.
 
 ### Done / Verify
-- [ ] `npx tsc --noEmit` exits `0`.
-- [ ] `GET /cart` returns proper `user` and `store` data (not `{}`).
-- [ ] Decreasing an inactive product's cart item succeeds.
-- [ ] `PATCH /addresses/:id/default` with `{ isDefault: true }` on the current default stays `true`.
-- [ ] Same street + landmark in two different cities are allowed.
+- [x] `npx tsc --noEmit` exits `0`.
+- [x] `GET /cart` returns proper `user` and `store` data (not `{}`).
+- [x] Decreasing an inactive product's cart item succeeds.
+- [x] `PATCH /addresses/:id/default` with `{ isDefault: true }` on the current default stays `true`.
+- [x] Same street + landmark in two different cities are allowed.
 
 ---
 

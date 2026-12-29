@@ -1,4 +1,4 @@
-import { ObjectId } from "mongoose";
+import mongoose, { ObjectId } from "mongoose";
 import { mapAddressResponse } from "../../../utils/response-mappers";
 import Address from "../model/address.model";
 import {
@@ -12,21 +12,38 @@ export const setDefaultAddress = async (
   requestedIsDefault?: boolean,
 ) => {
   const uid = toObjectId(userId, "user id");
-  const address = await getOwnedAddressDocument(uid, addressId);
 
-  const shouldToggle =
-    requestedIsDefault === undefined || requestedIsDefault === address.isDefault;
-  const nextIsDefault = shouldToggle ? !address.isDefault : requestedIsDefault;
+  let updated: any = null;
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const address = await getOwnedAddressDocument(uid, addressId, session);
 
-  if (nextIsDefault) {
-    await Address.updateMany(
-      { userId: uid, isDefault: true } as any,
-      { $set: { isDefault: false } },
-    );
+      // Explicit boolean is idempotent ({ isDefault: true } stays true);
+      // omitted boolean toggles current state.
+      const nextIsDefault =
+        requestedIsDefault === undefined
+          ? !address.isDefault
+          : requestedIsDefault;
+
+      if (nextIsDefault) {
+        await Address.updateMany(
+          {
+            userId: uid,
+            _id: { $ne: address._id },
+            isDefault: true,
+          } as any,
+          { $set: { isDefault: false } },
+          { session },
+        );
+      }
+
+      address.isDefault = nextIsDefault;
+      updated = await address.save({ session });
+    });
+  } finally {
+    await session.endSession();
   }
 
-  address.isDefault = nextIsDefault;
-  await address.save();
-
-  return mapAddressResponse(address.toObject());
+  return mapAddressResponse(updated.toObject());
 };

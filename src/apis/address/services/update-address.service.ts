@@ -5,6 +5,8 @@ import Address from "../model/address.model";
 import { UpdateAddressBody } from "../types/address.types";
 import { getOwnedAddressDocument } from "./address-shared.service";
 
+const ADDRESS_COLLATION = { locale: "en", strength: 2 };
+
 export const updateAddress = async (
   userId: ObjectId | string,
   addressId: ObjectId | string,
@@ -12,20 +14,32 @@ export const updateAddress = async (
 ) => {
   const address = await getOwnedAddressDocument(userId, addressId);
 
-  const nextStreet = payload.street ?? address.street;
-  const nextDistanceMark = payload.distanceMark ?? address.distanceMark;
+  const keyFieldsChanged =
+    payload.street !== undefined ||
+    payload.city !== undefined ||
+    payload.distanceMark !== undefined;
 
-  const duplicate = await Address.findOne({
-    _id: { $ne: address._id } as any,
-    userId: address.userId,
-    street: nextStreet,
-    distanceMark: nextDistanceMark,
-  } as any).lean();
-  if (duplicate) {
-    throw new AppError(
-      "You already have an address with the same street and distance mark",
-      400,
-    );
+  if (keyFieldsChanged) {
+    const nextStreet = payload.street ?? address.street;
+    const nextCity = payload.city ?? address.city;
+    const nextDistanceMark = payload.distanceMark ?? address.distanceMark;
+
+    const duplicate = await Address.findOne({
+      _id: { $ne: address._id } as any,
+      userId: address.userId,
+      street: nextStreet,
+      city: nextCity,
+      distanceMark: nextDistanceMark,
+    } as any)
+      .collation(ADDRESS_COLLATION)
+      .lean();
+
+    if (duplicate) {
+      throw new AppError(
+        "You already have an address with the same street, city, and distance mark",
+        400,
+      );
+    }
   }
 
   if (payload.street !== undefined) address.street = payload.street;
