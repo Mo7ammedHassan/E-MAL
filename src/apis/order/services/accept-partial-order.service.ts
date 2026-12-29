@@ -1,12 +1,14 @@
 import mongoose, { ObjectId } from "mongoose";
 import AppError from "../../../utils/app-error";
 import { mapOrderResponse } from "../../../utils/response-mappers";
+import { multiplyCurrency, sumCurrency } from "../../../utils/money.util";
 import Order, {
   IOrderStoreItem,
   OrderStatus,
 } from "../models/order.model";
 import { getOwnedOrderDocument } from "./order-shared.service";
 import { applyDerivedOrderStatus } from "./recompute-order-status.service";
+import { calculateDeliveryFee } from "./delivery-fee.service";
 import { restoreOrderItemsStock } from "../../products-and-variants/services/inventory.service";
 import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
 import { ORDER_NOTIFICATION_EVENTS } from "../../notifications/constants/order-notification.constants";
@@ -95,6 +97,27 @@ export const acceptPartialOrder = async (
       }
 
       order.missingItems = [];
+
+      // Recompute delivery fee for the remaining store slices and items total
+      // (removes multi-store pickup surcharge when a store section is dropped),
+      // and cap at the previously agreed fee so a store rejection can never
+      // raise the customer's delivery fee (e.g., free-shipping cliff or rate drift).
+      const remainingItemsTotal = sumCurrency(
+        order.stores.flatMap((store) =>
+          store.items.map((item) =>
+            multiplyCurrency(item.unitPrice, item.quantity),
+          ),
+        ),
+      );
+      const feeBreakdown = calculateDeliveryFee({
+        city: order.buyerSnapshot.address.city,
+        storeCount: order.stores.length,
+        itemsTotal: remainingItemsTotal,
+      });
+      order.totals.deliveryFee = Math.min(
+        order.totals.deliveryFee,
+        feeBreakdown.deliveryFee,
+      );
 
       nextStatus = applyDerivedOrderStatus(
         order,

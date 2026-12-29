@@ -68,6 +68,7 @@ const createNewStore = async (data: ICreateStore) => {
     ...(data.openingTime && { openingTime: data.openingTime }),
     ...(data.closingTime && { closingTime: data.closingTime }),
     ...(data.authorizedBrand && { authorizedBrand: data.authorizedBrand }),
+    ...(data.floor && { floor: data.floor.trim() }),
   });
 
   // Promote regular users to OWNER without demoting ADMIN/ACCOUNTING/FULFILLMENT.
@@ -80,6 +81,7 @@ const createNewStore = async (data: ICreateStore) => {
     storeName: store.name,
     storeId: store._id,
     storeLogo: store.logo,
+    storeFloor: store.floor,
     storeCategory: category!.name,
     storeOpeningTime: store.openingTime,
     storeClosingTime: store.closingTime,

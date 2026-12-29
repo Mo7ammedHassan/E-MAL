@@ -8,7 +8,8 @@ export interface ICreateStore {
     categoryId?: ObjectId;
     categoryName?: string;
     email: string;
-    authorizedBrand?: string
+    authorizedBrand?: string;
+    floor?: string;
 }
 
 export interface IRequestStore {
@@ -19,14 +20,16 @@ export interface IRequestStore {
     categoryId?: ObjectId;
     categoryName?: string;
     email: string;
-    authorizedBrand?: string
-} 
+    authorizedBrand?: string;
+    floor?: string;
+}
 
 export interface IResponseStore {
     _id: ObjectId;
     name: string;
     logo?: string;
     authorizedBrand?:string;
+    floor?: string;
     owner:object;
     category?: ObjectId;
     isActive: boolean;

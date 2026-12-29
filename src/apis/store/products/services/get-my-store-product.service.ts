@@ -21,7 +21,7 @@ export const getMyStoreProduct = async (
 
   const product = await Product.findOne({ _id: pid, storeId: sid } as any)
     .populate("categoryId", "name slug")
-    .populate("storeId", "name logo")
+    .populate("storeId", "name logo floor")
     .lean();
   if (!product) {
     throw new AppError("Product not found", 404);

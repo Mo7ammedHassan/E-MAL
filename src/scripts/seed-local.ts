@@ -94,6 +94,7 @@ async function upsertStore(input: {
   openingTime: string;
   closingTime: string;
   authorizedBrand?: string;
+  floor?: string;
 }) {
   let store = await Store.findOne({ name: input.name });
   if (!store) {
@@ -101,6 +102,9 @@ async function upsertStore(input: {
       ...input,
       isActive: true,
     });
+  } else if (input.floor && !store.floor) {
+    store.floor = input.floor;
+    await store.save();
   }
   return store;
 }
@@ -163,6 +167,7 @@ async function seed() {
     User.syncIndexes(),
     VerifyTokens.syncIndexes(),
     LoginSession.syncIndexes(),
+    Store.syncIndexes(),
     Product.syncIndexes(),
   ]);
 
@@ -230,6 +235,7 @@ async function seed() {
     openingTime: "10:00",
     closingTime: "23:00",
     authorizedBrand: "Samsung / Anker",
+    floor: "الدور الثاني",
   });
 
   const fashionStore = await upsertStore({
@@ -239,6 +245,7 @@ async function seed() {
     openingTime: "10:00",
     closingTime: "22:00",
     authorizedBrand: "خان القطن",
+    floor: "الدور الأول",
   });
 
   const now = new Date();

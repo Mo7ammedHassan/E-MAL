@@ -10,7 +10,7 @@ export const getUserCart = async (userId: ObjectId | string) => {
   let cart = await Cart.findOne({ userId: id } as any)
     .populate("userId", "name email")
     .populate("items.productId", "name slug images")
-    .populate("items.storeId", "name logo")
+    .populate("items.storeId", "name logo floor")
     .lean();
 
   if (!cart) {
@@ -22,14 +22,14 @@ export const getUserCart = async (userId: ObjectId | string) => {
       )
         .populate("userId", "name email")
         .populate("items.productId", "name slug images")
-        .populate("items.storeId", "name logo")
+        .populate("items.storeId", "name logo floor")
         .lean();
     } catch (err: any) {
       if (err?.code !== 11000) throw err;
       cart = await Cart.findOne({ userId: id } as any)
         .populate("userId", "name email")
         .populate("items.productId", "name slug images")
-        .populate("items.storeId", "name logo")
+        .populate("items.storeId", "name logo floor")
         .lean();
     }
   }

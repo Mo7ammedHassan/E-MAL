@@ -79,6 +79,7 @@ export const toStoreRef = (store: any): StoreRef | null => {
     _id: plain._id,
     name: plain.name,
     logo: plain.logo,
+    ...(plain.floor != null ? { floor: plain.floor } : {}),
   };
 };
 

@@ -386,7 +386,7 @@ export const listProducts = async (params: ListParams) => {
       : [],
     storeIds.size
       ? Store.find({ _id: { $in: Array.from(storeIds) } } as any)
-          .select("name logo")
+          .select("name logo floor")
           .lean()
       : [],
   ]);
@@ -453,7 +453,7 @@ export const getProductBySlug = async (slug: string, storeId?: string) => {
 
   const products = await Product.find(filter)
     .populate("categoryId", "name slug")
-    .populate("storeId", "name logo")
+    .populate("storeId", "name logo floor")
     .limit(storeId ? 1 : 2)
     .lean();
 

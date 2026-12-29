@@ -388,13 +388,13 @@
 ## Batch 10 — Mall Identity (`store.floor`) & Delivery Fee Engine
 
 ### Tasks
-- [ ] `[FEATURE]` Add `floor` field to `Store` model (`src/apis/store/models/store.model.ts`), validations, mappers, and filters (per `drawio/e-mall.drawio`); add `Mall` collection + `store.mallId` only if multi-mall is confirmed.
-- [ ] `[FEATURE]` Replace hardcoded `deliveryFee: 0` (`src/apis/order/services/create-order.service.ts:150`, `order.model.ts:297-302`) with a server-side Delivery Fee calculation service (configurable flat fee, city/zone table, and/or multi-store pickup surcharge).
-- [ ] `[FEATURE]` Expose estimated delivery fee breakdown endpoint (e.g., `GET /orders/quote?addressId=...`) so customers see exact `itemsTotal`, `deliveryFee`, and `grandTotal` before placing the order.
+- [x] `[FEATURE]` Add `floor` field to `Store` model (`src/apis/store/models/store.model.ts`), validations, mappers, and filters (per `drawio/e-mall.drawio`); add `Mall` collection + `store.mallId` only if multi-mall is confirmed (single-mall confirmed: `store.floor` + `storeFloorSnapshot` + `{ isActive: 1, deletedAt: 1, floor: 1, name: 1 }` index + `"name logo floor"` projections).
+- [x] `[FEATURE]` Replace hardcoded `deliveryFee: 0` (`src/apis/order/services/create-order.service.ts:150`, `order.model.ts:297-302`) with a server-side Delivery Fee calculation service (configurable flat fee, city/zone table, and/or multi-store pickup surcharge).
+- [x] `[FEATURE]` Expose estimated delivery fee breakdown endpoint (`GET /orders/quote?addressId=...`) so customers see exact `itemsTotal`, `deliveryFee`, and `grandTotal` before placing the order.
 
 ### Done / Verify
-- [ ] Stores support `floor` in create/update/list/filter responses.
-- [ ] `POST /orders` computes non-zero authoritative `deliveryFee` matching the configured rule and snapshots it on `Order`.
+- [x] Stores support `floor` in create/update/list/filter responses.
+- [x] `POST /orders` computes non-zero authoritative `deliveryFee` matching the configured rule and snapshots it on `Order`.
 
 ---
 

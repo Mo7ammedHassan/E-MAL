@@ -10,6 +10,7 @@ export interface StoreRef {
   _id: ObjectId;
   name: string;
   logo?: string;
+  floor?: string;
 }
 
 export interface UserRef {

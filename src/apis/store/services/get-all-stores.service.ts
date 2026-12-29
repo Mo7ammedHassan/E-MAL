@@ -17,18 +17,22 @@ export interface PaginatedStoresResponse extends PaginationMeta {
  */
 export const getAllActiveStores = async (
   pagination?: PaginationInput,
+  floor?: string,
 ): Promise<PaginatedStoresResponse> => {
   const { page, limit, skip } = resolvePagination(pagination);
-  const filter = { isActive: true, deletedAt: null };
+  const filter: Record<string, unknown> = { isActive: true, deletedAt: null };
+  if (floor) {
+    filter.floor = floor;
+  }
 
   const [stores, total] = await Promise.all([
-    Store.find(filter)
+    Store.find(filter as any)
       .populate("categoryId", "name slug")
       .sort({ name: 1 })
       .skip(skip)
       .limit(limit)
       .lean(),
-    Store.countDocuments(filter),
+    Store.countDocuments(filter as any),
   ]);
 
   return {
@@ -43,6 +47,7 @@ export const getAllActiveStores = async (
 export const getAllStoresAdmin = async (
   filterByActive?: boolean,
   pagination?: PaginationInput,
+  floor?: string,
 ): Promise<PaginatedStoresResponse> => {
   const { page, limit, skip } = resolvePagination(pagination);
   const query: Record<string, unknown> = { deletedAt: null };
@@ -51,6 +56,10 @@ export const getAllStoresAdmin = async (
     query.isActive = true;
   } else if (filterByActive === false) {
     query.isActive = false;
+  }
+
+  if (floor) {
+    query.floor = floor;
   }
 
   const [stores, total] = await Promise.all([

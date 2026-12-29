@@ -18,19 +18,23 @@ import { PaginatedStoresResponse } from "./get-all-stores.service";
 export const getStoresByCategory = async (
   categoryId: string | mongoose.Types.ObjectId,
   pagination?: PaginationInput,
+  floor?: string,
 ): Promise<PaginatedStoresResponse> => {
   const objectId = toObjectId(String(categoryId), "categoryId");
   const { page, limit, skip } = resolvePagination(pagination);
-  const filter = {
+  const filter: Record<string, unknown> = {
     categoryId: objectId as any,
     isActive: true,
     deletedAt: null,
   };
+  if (floor) {
+    filter.floor = floor;
+  }
 
   const [category, stores, total] = await Promise.all([
     Category.findById(objectId).lean(),
-    Store.find(filter).sort({ name: 1 }).skip(skip).limit(limit).lean(),
-    Store.countDocuments(filter),
+    Store.find(filter as any).sort({ name: 1 }).skip(skip).limit(limit).lean(),
+    Store.countDocuments(filter as any),
   ]);
 
   if (!category) {

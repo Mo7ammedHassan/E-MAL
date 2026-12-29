@@ -37,6 +37,13 @@ export const createStoreSchema = z.object({
     .max(100, "Authorized brand is too long")
     .optional(),
 
+  floor: z
+    .string()
+    .trim()
+    .min(1, "Floor cannot be empty")
+    .max(30, "Floor is too long")
+    .optional(),
+
   logo: z
     .string()
     .trim()
@@ -83,6 +90,13 @@ export const updateStoreSchema = z
       .trim()
       .min(1, "Authorized brand is required")
       .max(100, "Authorized brand is too long")
+      .optional(),
+
+    floor: z
+      .string()
+      .trim()
+      .min(1, "Floor cannot be empty")
+      .max(30, "Floor is too long")
       .optional(),
 
     logo: z

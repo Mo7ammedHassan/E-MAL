@@ -28,6 +28,36 @@ const parsePositiveInt = (
   return parsed;
 };
 
+const parseNonNegativeNumber = (
+  raw: string | undefined,
+  fallback: number,
+  name: string,
+): number => {
+  if (!raw || raw.trim() === "") {
+    return fallback;
+  }
+  const trimmed = raw.split("#")[0].replace(/;+$/, "").trim();
+  if (trimmed === "") {
+    return fallback;
+  }
+  if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) {
+    throw new Error(
+      `Environment variable ${name} must be a non-negative number with up to 2 decimal places.`,
+    );
+  }
+  const parsed = Number(trimmed);
+  if (
+    !Number.isFinite(parsed) ||
+    parsed < 0 ||
+    !Number.isSafeInteger(Math.round(parsed * 100))
+  ) {
+    throw new Error(
+      `Environment variable ${name} must be a safe non-negative number.`,
+    );
+  }
+  return parsed;
+};
+
 const requireSecret = (name: string): string => {
   const value = process.env[name]?.trim();
   if (!value || value.length < 32) {
@@ -112,6 +142,24 @@ const FRONTEND_URL = (
 const PAYMENT_WEBHOOK_SECRET =
   process.env.PAYMENT_WEBHOOK_SECRET?.trim() || undefined;
 
+const DELIVERY_BASE_FEE = parseNonNegativeNumber(
+  process.env.DELIVERY_BASE_FEE,
+  35,
+  "DELIVERY_BASE_FEE",
+);
+
+const DELIVERY_EXTRA_STORE_FEE = parseNonNegativeNumber(
+  process.env.DELIVERY_EXTRA_STORE_FEE,
+  10,
+  "DELIVERY_EXTRA_STORE_FEE",
+);
+
+const DELIVERY_FREE_SHIPPING_THRESHOLD = parseNonNegativeNumber(
+  process.env.DELIVERY_FREE_SHIPPING_THRESHOLD,
+  0,
+  "DELIVERY_FREE_SHIPPING_THRESHOLD",
+);
+
 const environment = {
   PORT,
   MONGODB_URI,
@@ -132,6 +180,9 @@ const environment = {
   FRONTEND_URL,
   TOKEN_HASH_SECRET,
   PAYMENT_WEBHOOK_SECRET,
+  DELIVERY_BASE_FEE,
+  DELIVERY_EXTRA_STORE_FEE,
+  DELIVERY_FREE_SHIPPING_THRESHOLD,
 };
 
 export default environment;

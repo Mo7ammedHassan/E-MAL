@@ -59,6 +59,10 @@ export const updateMyStore = async (
     store.authorizedBrand = updateData.authorizedBrand;
   }
 
+  if (updateData.floor !== undefined) {
+    store.floor = updateData.floor.trim();
+  }
+
   if (updateData.isActive !== undefined) {
     store.isActive = updateData.isActive;
   }

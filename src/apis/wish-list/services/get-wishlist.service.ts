@@ -52,7 +52,7 @@ export const getUserWishList = async (userId: ObjectId | string) => {
   let list = await WishList.findOne({ userId: uid } as any)
     .populate("userId", "name email")
     .populate("items.productId", "name slug images")
-    .populate("items.storeId", "name logo")
+    .populate("items.storeId", "name logo floor")
     .lean();
 
   if (!list) {
@@ -64,14 +64,14 @@ export const getUserWishList = async (userId: ObjectId | string) => {
       )
         .populate("userId", "name email")
         .populate("items.productId", "name slug images")
-        .populate("items.storeId", "name logo")
+        .populate("items.storeId", "name logo floor")
         .lean();
     } catch (err: any) {
       if (err?.code !== 11000) throw err;
       list = await WishList.findOne({ userId: uid } as any)
         .populate("userId", "name email")
         .populate("items.productId", "name slug images")
-        .populate("items.storeId", "name logo")
+        .populate("items.storeId", "name logo floor")
         .lean();
     }
   }

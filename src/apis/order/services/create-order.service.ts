@@ -5,7 +5,11 @@ import Cart from "../../cart/models/cart.model";
 import { resolveVariantPrice } from "../../products-and-variants/services/resolve-variant-price.util";
 import Store from "../../store/models/store.model";
 import AppError from "../../../utils/app-error";
-import { multiplyCurrency, roundCurrency } from "../../../utils/money.util";
+import {
+  multiplyCurrency,
+  roundCurrency,
+  sumCurrency,
+} from "../../../utils/money.util";
 import { mapOrderResponse } from "../../../utils/response-mappers";
 import Order, { PaymentMethod } from "../models/order.model";
 import {
@@ -14,6 +18,7 @@ import {
   toOrderObjectId,
 } from "./order-shared.service";
 import { applyDerivedOrderStatus } from "./recompute-order-status.service";
+import { calculateDeliveryFee } from "./delivery-fee.service";
 import { Product } from "../../products-and-variants/model/products-and-variants.model";
 import { decrementVariantStockOrThrow } from "../../products-and-variants/services/inventory.service";
 import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
@@ -99,7 +104,7 @@ export const createOrder = async (input: CreateOrderInput) => {
         isActive: true,
         deletedAt: null,
       } as any)
-        .select("name")
+        .select("name floor")
         .session(session)
         .lean();
 
@@ -162,6 +167,7 @@ export const createOrder = async (input: CreateOrderInput) => {
           storesById.set(key, {
             storeId: rawItem.storeId,
             storeNameSnapshot: store.name,
+            ...(store.floor ? { storeFloorSnapshot: store.floor } : {}),
             status: "pending",
             items: [],
             subtotal: 0,
@@ -180,6 +186,18 @@ export const createOrder = async (input: CreateOrderInput) => {
         });
       }
 
+      const storeSlices = Array.from(storesById.values());
+      const itemsTotal = sumCurrency(
+        storeSlices.flatMap((slice: any) =>
+          slice.items.map((item: any) => item.totalPrice),
+        ),
+      );
+      const feeBreakdown = calculateDeliveryFee({
+        city: address.city,
+        storeCount: storeSlices.length,
+        itemsTotal,
+      });
+
       const order = new Order({
         userId,
         buyerSnapshot: {
@@ -191,7 +209,7 @@ export const createOrder = async (input: CreateOrderInput) => {
             distanceMark: address.distanceMark,
           },
         },
-        stores: Array.from(storesById.values()),
+        stores: storeSlices,
         missingItems: [],
         orderStatus: "pending",
         payment: {
@@ -203,9 +221,9 @@ export const createOrder = async (input: CreateOrderInput) => {
           status: "none",
         },
         totals: {
-          itemsTotal: 0,
-          deliveryFee: 0,
-          grandTotal: 0,
+          itemsTotal,
+          deliveryFee: feeBreakdown.deliveryFee,
+          grandTotal: sumCurrency([itemsTotal, feeBreakdown.deliveryFee]),
         },
         statusHistory: [],
       });

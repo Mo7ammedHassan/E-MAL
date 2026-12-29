@@ -18,7 +18,7 @@ export const getStoreProductPublic = async (storeId: string, productId: string) 
     isActive: true,
   } as any)
     .populate("categoryId", "name slug")
-    .populate("storeId", "name logo")
+    .populate("storeId", "name logo floor")
     .lean();
 
   if (!product) {

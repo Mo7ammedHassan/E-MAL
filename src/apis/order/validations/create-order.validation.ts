@@ -11,4 +11,9 @@ export const createOrderSchema = z.object({
   paymentMethod: z.enum(["cod", "online"]),
 });
 
+export const orderQuoteQuerySchema = z.object({
+  addressId: z.string().trim().regex(OBJECT_ID_HEX_REGEX, "Invalid addressId"),
+});
+
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+export type OrderQuoteQueryInput = z.infer<typeof orderQuoteQuerySchema>;

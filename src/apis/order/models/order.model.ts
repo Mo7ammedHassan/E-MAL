@@ -72,6 +72,7 @@ export interface IOrderStore {
   _id: mongoose.Types.ObjectId;
   storeId: mongoose.Types.ObjectId;
   storeNameSnapshot: string;
+  storeFloorSnapshot?: string;
   status: StoreOrderStatus;
   rejectionReason?: string;
   items: IOrderStoreItem[];
@@ -225,6 +226,10 @@ const OrderStoreSchema = new Schema<IOrderStore>(
     storeNameSnapshot: {
       type: String,
       required: true,
+      trim: true,
+    },
+    storeFloorSnapshot: {
+      type: String,
       trim: true,
     },
     status: {
