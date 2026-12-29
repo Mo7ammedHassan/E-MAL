@@ -315,6 +315,19 @@ const MONGO_SOCKET_TIMEOUT_MS = parsePositiveInt(
   "MONGO_SOCKET_TIMEOUT_MS",
 );
 
+const REDIS_URL = process.env.REDIS_URL?.trim() || undefined;
+const CACHE_ENABLED = parseBooleanEnv(process.env.CACHE_ENABLED, true);
+const CACHE_MAX_MEMORY_ENTRIES = parsePositiveInt(
+  process.env.CACHE_MAX_MEMORY_ENTRIES,
+  2000,
+  "CACHE_MAX_MEMORY_ENTRIES",
+);
+const AUTH_CACHE_TTL_SECONDS = parsePositiveInt(
+  process.env.AUTH_CACHE_TTL_SECONDS,
+  45,
+  "AUTH_CACHE_TTL_SECONDS",
+);
+
 const KASHIER_MERCHANT_ID = process.env.KASHIER_MERCHANT_ID?.trim() || undefined;
 const KASHIER_API_KEY = process.env.KASHIER_API_KEY?.trim() || undefined;
 const KASHIER_SECRET_KEY = process.env.KASHIER_SECRET_KEY?.trim() || undefined;
@@ -376,6 +389,10 @@ const environment = {
   MONGO_MIN_POOL_SIZE,
   MONGO_SERVER_SELECTION_TIMEOUT_MS,
   MONGO_SOCKET_TIMEOUT_MS,
+  REDIS_URL,
+  CACHE_ENABLED,
+  CACHE_MAX_MEMORY_ENTRIES,
+  AUTH_CACHE_TTL_SECONDS,
 };
 
 export default environment;

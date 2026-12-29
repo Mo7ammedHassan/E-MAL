@@ -5,6 +5,7 @@ import hashRefreshToken from "../../../utils/hash-refresh-token";
 import { verifyRefreshToken } from "../../../utils/jwt-verification";
 import LoginSession from "../models/loginSession.model";
 import User from "../models/user.model";
+import { invalidateAuthUserCache } from "../../../services/cache-invalidation.util";
 
 const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
 
@@ -112,6 +113,7 @@ const refreshAccessTokenAndRefreshToken = async (
             { $inc: { tokenVersion: 1 } },
           ),
         ]);
+        await invalidateAuthUserCache(user._id);
         throw new AppError(
           "Refresh token reuse detected. All sessions revoked.",
           401,

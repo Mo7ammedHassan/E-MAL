@@ -5,6 +5,10 @@ import Order from "../models/order.model";
 import { getOwnedOrderDocument } from "./order-shared.service";
 import { appendOrderStatusHistory } from "./recompute-order-status.service";
 import { restoreOrderItemsStock } from "../../products-and-variants/services/inventory.service";
+import {
+  invalidateProductCache,
+  invalidateStoreDashboardCache,
+} from "../../../services/cache-invalidation.util";
 import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
 import { createNotification } from "../../notifications/services";
 import {
@@ -112,6 +116,11 @@ export const cancelOrder = async (
   if (alreadyCancelled) {
     return mapOrderResponse(finalOrder.toObject());
   }
+
+  await invalidateProductCache();
+  await Promise.all(
+    finalOrder.stores.map((s) => invalidateStoreDashboardCache(s.storeId)),
+  );
 
   await notifyOrderEvent(finalOrder, ORDER_NOTIFICATION_EVENTS.ORDER_CANCELLED);
 

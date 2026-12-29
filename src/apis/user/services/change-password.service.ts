@@ -6,6 +6,7 @@ import User from "../../auth/models/user.model";
 import LoginSession from "../../auth/models/loginSession.model";
 import createAuthTokens from "../../../utils/auth-tokens";
 import hashRefreshToken from "../../../utils/hash-refresh-token";
+import { invalidateAuthUserCache } from "../../../services/cache-invalidation.util";
 
 const changePassword = async (
   id: ObjectId,
@@ -95,6 +96,8 @@ const changePassword = async (
   if (!issuedTokens) {
     throw new AppError("Failed to change password", 500);
   }
+
+  await invalidateAuthUserCache(user._id);
 
   return issuedTokens as {
     token: string;

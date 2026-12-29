@@ -3,6 +3,7 @@ import Cart from "../models/cart.model";
 import AppError from "../../../utils/app-error";
 import { toObjectId } from "../../../utils/to-object-id.util";
 import { buildOwnerQuery, OwnerScope } from "../../../utils/cart-owner.util";
+import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
 
 type DecreaseCartItemParams = {
   variantId: ObjectId | string;
@@ -39,6 +40,7 @@ export const decreaseCartItem = async (params: DecreaseCartItemParams) => {
   }
 
   const item = cart.items[itemIndex];
+  const affectedStoreId = item.storeId;
   item.quantity -= quantity;
 
   if (item.quantity <= 0) {
@@ -46,5 +48,6 @@ export const decreaseCartItem = async (params: DecreaseCartItemParams) => {
   }
 
   await cart.save();
+  await invalidateStoreDashboardCache(affectedStoreId);
   return cart;
 };

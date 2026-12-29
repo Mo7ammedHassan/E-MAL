@@ -2,11 +2,8 @@ import { ObjectId } from "mongoose";
 import Cart from "../models/cart.model";
 import AppError from "../../../utils/app-error";
 import { findActiveVariant } from "../../../utils/find-active-variant.util";
-import {
-  buildOwnerFilter,
-  buildOwnerQuery,
-  OwnerScope,
-} from "../../../utils/cart-owner.util";
+import { buildOwnerFilter, buildOwnerQuery, OwnerScope } from "../../../utils/cart-owner.util";
+import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
 import { MAX_CART_ITEM_QUANTITY } from "../validations/cart.validation";
 
 type AddCartItemParams = {
@@ -88,7 +85,10 @@ export const addItemToCart = async (params: AddCartItemParams) => {
     );
 
   const incremented = await tryIncrement();
-  if (incremented) return incremented;
+  if (incremented) {
+    await invalidateStoreDashboardCache(storeId);
+    return incremented;
+  }
 
   const pushed = await Cart.findOneAndUpdate(
     {
@@ -107,10 +107,16 @@ export const addItemToCart = async (params: AddCartItemParams) => {
     },
     { returnDocument: "after" },
   );
-  if (pushed) return pushed;
+  if (pushed) {
+    await invalidateStoreDashboardCache(storeId);
+    return pushed;
+  }
 
   const retried = await tryIncrement();
-  if (retried) return retried;
+  if (retried) {
+    await invalidateStoreDashboardCache(storeId);
+    return retried;
+  }
 
   if (trackInventory && availableStock < MAX_CART_ITEM_QUANTITY) {
     throw new AppError(

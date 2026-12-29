@@ -13,6 +13,10 @@ import {
 import Order, { DeliveryStatus } from "../models/order.model";
 import Payment from "../models/payment.model";
 import { incrementOrderProductsSalesCount } from "../../products-and-variants/services/inventory.service";
+import {
+  invalidateProductCache,
+  invalidateStoreDashboardCache,
+} from "../../../services/cache-invalidation.util";
 import { releaseOrderSplitsToAvailable } from "../../wallet/services/order-settlement.service";
 import {
   assertRiderWithinCodCashCap,
@@ -361,9 +365,13 @@ export const updateOrderDeliveryStatus = async (
       throw new AppError("Order not found", 404);
     }
 
-    return mapOrderResponse(
-      (deliveredOrder as InstanceType<typeof Order>).toObject(),
+    const finalDelivered = deliveredOrder as InstanceType<typeof Order>;
+    await invalidateProductCache();
+    await Promise.all(
+      finalDelivered.stores.map((s) => invalidateStoreDashboardCache(s.storeId)),
     );
+
+    return mapOrderResponse(finalDelivered.toObject());
   }
 
   // Single read + actor ownership check for collect/start.

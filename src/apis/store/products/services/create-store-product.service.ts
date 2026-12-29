@@ -9,6 +9,7 @@ import { decorateProductPricing } from "./shared/decorate-product-pricing.util";
 import { ensureStoreForOwner } from "./shared/ensure-store-for-owner.util";
 import { normalizeVariantsForCreate } from "./shared/normalize-variants-for-create.util";
 import { toObjectId } from "../../../../utils/to-object-id.util";
+import { invalidateProductCache } from "../../../../services/cache-invalidation.util";
 
 /**
  * Creates a product inside an owned store (or admin scope) using storeId from request params.
@@ -82,5 +83,6 @@ export const createStoreProduct = async (
     isActive: true,
   } as any);
 
+  await invalidateProductCache(sid);
   return decorateProductPricing(product.toObject());
 };

@@ -1,10 +1,21 @@
 import mongoose, { ObjectId } from "mongoose";
 import { NextFunction, Request, Response } from "express";
+import environment from "../config/environment";
 import AppError from "../utils/app-error";
 import { verifyAuthToken } from "../utils/jwt-verification";
 import User, { Role } from "../apis/auth/models/user.model";
+import cacheService from "../services/cache.service";
+import { CACHE_NS } from "../services/cache-invalidation.util";
 
 const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+
+interface CachedAuthUser {
+  role: Role;
+  email: string;
+  isActive: boolean;
+  deletedAt: string | null;
+  tokenVersion: number;
+}
 
 const authorized = async (req: Request, _res: Response, next: NextFunction) => {
   try {
@@ -26,10 +37,36 @@ const authorized = async (req: Request, _res: Response, next: NextFunction) => {
       );
     }
 
-    const userId = new mongoose.Types.ObjectId(decoded.id) as unknown as ObjectId;
-    const currentUser = await User.findById(userId)
-      .select("role email isActive deletedAt tokenVersion")
-      .lean();
+    const authCacheKey = decoded.id.toLowerCase();
+    const userId = new mongoose.Types.ObjectId(authCacheKey) as unknown as ObjectId;
+    let currentUser = await cacheService.get<CachedAuthUser>(
+      CACHE_NS.AUTH_USER,
+      authCacheKey,
+      { versioned: false },
+    );
+
+    if (!currentUser) {
+      const dbUser = await User.findById(userId)
+        .select("role email isActive deletedAt tokenVersion")
+        .lean();
+
+      if (dbUser) {
+        currentUser = {
+          role: dbUser.role,
+          email: dbUser.email,
+          isActive: dbUser.isActive,
+          deletedAt: dbUser.deletedAt ? new Date(dbUser.deletedAt).toISOString() : null,
+          tokenVersion: dbUser.tokenVersion ?? 0,
+        };
+        await cacheService.set(
+          CACHE_NS.AUTH_USER,
+          authCacheKey,
+          currentUser,
+          environment.AUTH_CACHE_TTL_SECONDS,
+          { versioned: false },
+        );
+      }
+    }
 
     if (
       !currentUser ||

@@ -7,6 +7,7 @@ import Store from "../../store/models/store.model";
 import hashWithCrypto from "../../../utils/hash-with-crypto";
 import { toObjectId } from "../../../utils/to-object-id.util";
 import { buildOwnerQuery } from "../../../utils/cart-owner.util";
+import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
 import { MAX_CART_ITEM_QUANTITY } from "../../cart/validations/cart.validation";
 
 export interface MergeGuestResult {
@@ -57,6 +58,7 @@ export async function mergeGuestSessionIntoUser(
     skippedCartItems: 0,
     mergedWishListItems: 0,
   };
+  let affectedStoreIds = new Set<string>();
 
   const session = await mongoose.startSession();
   try {
@@ -69,6 +71,7 @@ export async function mergeGuestSessionIntoUser(
         skippedCartItems: 0,
         mergedWishListItems: 0,
       };
+      affectedStoreIds = new Set<string>();
 
       const revoked = await LoginSession.findOneAndUpdate(
         {
@@ -148,6 +151,7 @@ export async function mergeGuestSessionIntoUser(
           }
 
           for (const gItem of guestCart.items) {
+            if (gItem?.storeId) affectedStoreIds.add(String(gItem.storeId));
             const vidStr = String(gItem.variantId);
             const meta = variantLookup.get(vidStr);
             if (!meta) {
@@ -255,6 +259,7 @@ export async function mergeGuestSessionIntoUser(
           );
 
           for (const gItem of guestWish.items) {
+            if (gItem?.storeId) affectedStoreIds.add(String(gItem.storeId));
             const vidStr = String(gItem.variantId);
             const activeMeta = activeWishVariantMap.get(vidStr);
             if (!activeMeta) continue;
@@ -277,6 +282,14 @@ export async function mergeGuestSessionIntoUser(
     });
   } finally {
     await session.endSession();
+  }
+
+  if (result.merged && affectedStoreIds.size > 0) {
+    await Promise.all(
+      Array.from(affectedStoreIds).map((sid) =>
+        invalidateStoreDashboardCache(sid),
+      ),
+    );
   }
 
   return result;

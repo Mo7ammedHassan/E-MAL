@@ -5,6 +5,10 @@ import Store from "../models/store.model";
 import { ICreateStore } from "../types/create-store.types";
 import { createNewCategory } from "../../category/services/category.service";
 import { getOrCreateStoreWallet } from "../../wallet/services/ledger.service";
+import {
+  invalidateAuthUserCache,
+  invalidateStoreCache,
+} from "../../../services/cache-invalidation.util";
 
 const createNewStore = async (data: ICreateStore) => {
   const email = data.email;
@@ -82,7 +86,10 @@ const createNewStore = async (data: ICreateStore) => {
   if (user.role === Role.USER) {
     user.role = Role.OWNER;
     await user.save();
+    await invalidateAuthUserCache(user._id);
   }
+
+  await invalidateStoreCache(store._id);
 
   return {
     storeName: store.name,

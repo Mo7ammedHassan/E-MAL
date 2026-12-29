@@ -6,6 +6,7 @@ import Category from "../../category/models/category.model";
 import { Role } from "../../auth/models/user.model";
 import { ensureStoreForOwner } from "../products/services/shared/ensure-store-for-owner.util";
 import { mapStoreResponse } from "../../../utils/response-mappers";
+import { invalidateStoreCache } from "../../../services/cache-invalidation.util";
 
 /**
  * Update store settings (owner or admin; isActive restricted to admin).
@@ -79,6 +80,7 @@ export const updateMyStore = async (
   }
 
   const savedStore = await (store as any).save();
+  await invalidateStoreCache(savedStore._id);
   await (savedStore as any).populate([
     { path: "categoryId", select: "name slug" },
     { path: "ownerId", select: "name email" },

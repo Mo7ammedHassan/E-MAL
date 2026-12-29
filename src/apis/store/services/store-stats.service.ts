@@ -5,6 +5,8 @@ import Order from "../../order/models/order.model";
 import { mapProductCountArray } from "../../../utils/response-mappers";
 import { ProductRef } from "../../../types/ref.types";
 import { Product as ProdModel } from "../../products-and-variants/model/products-and-variants.model";
+import cacheService from "../../../services/cache.service";
+import { CACHE_NS } from "../../../services/cache-invalidation.util";
 
 export interface StoreDashboardStats {
   totalProducts: number;
@@ -21,6 +23,11 @@ export const getStoreDashboard = async (
       ? new mongoose.Types.ObjectId(storeId)
       : storeId;
 
+  return cacheService.getOrSet(
+    `${CACHE_NS.DASHBOARD}:${String(sid)}`,
+    "summary",
+    60,
+    async () => {
   const [totalProducts, cartAgg, wishAgg, orderAgg] = await Promise.all([
     ProdModel.countDocuments({ storeId: sid, isActive: true } as any),
 
@@ -124,4 +131,6 @@ export const getStoreDashboard = async (
     ),
     bestSelling: mapProductCountArray(bestSelling.map(attachProduct)),
   };
+    },
+  );
 };

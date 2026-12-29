@@ -7,6 +7,7 @@ import Order from "../../order/models/order.model";
 import { Role } from "../../auth/models/user.model";
 import AppError from "../../../utils/app-error";
 import { toObjectId } from "../../../utils/to-object-id.util";
+import { invalidateStoreCache } from "../../../services/cache-invalidation.util";
 
 /**
  * Soft delete store (mark as inactive) for owner or admin.
@@ -32,6 +33,7 @@ export const softDeleteStore = async (
 
   store.isActive = false;
   await (store as any).save();
+  await invalidateStoreCache(store._id);
 
   return { message: "Store deactivated successfully" };
 };
@@ -88,6 +90,8 @@ export const hardDeleteStore = async (
   } finally {
     await session.endSession();
   }
+
+  await invalidateStoreCache(sid);
 
   return { message: "Store deactivated and soft-deleted successfully" };
 };

@@ -541,17 +541,17 @@
 ## Batch 17 — Caching Layer (Redis / TTL), Auth Lookup Cache & HTTP Cache Headers
 
 ### Tasks
-- [ ] `[PERF]` Introduce a `CacheService` (Redis-backed with graceful fallback/bypass when Redis is unavailable) with explicit key namespacing and write-through/delete invalidation helpers.
-- [ ] `[PERF]` Cache read-heavy, low-write mall data:
-  - `GET /categories` and category tree (invalidate on admin category create/update/delete/replace).
-  - `GET /store`, `GET /store/category/:categoryId`, and `GET /store/:storeId` (invalidate on store create/update/status toggle/delete).
-  - Hot `GET /products` / `GET /products/:slug` catalog responses and `GET /store/:storeId/manage/dashboard` stats with short TTL (60–120s) + mutation invalidation.
-- [ ] `[PERF]` Cache authenticated user status lookup in `src/middlewares/authentication.ts:24` (currently runs `User.findById(userId)` on **every single authenticated request**) using a short TTL (30–60s) with instant cache eviction on password change/reset, role change, deactivation, soft-delete, or logout-all.
-- [ ] `[PERF]` Add HTTP caching headers (`ETag`, `Cache-Control` with `public, max-age=..., stale-while-revalidate=...`) on public catalog, store, and category `GET` routes.
+- [x] `[PERF]` Introduce a `CacheService` (`src/services/cache.service.ts`, Redis via `ioredis` with automatic bounded in-memory TTL+LRU fallback + separate `authMemoryStore` + reconnect resync) with O(1) namespace versioning and invalidation helpers (`src/services/cache-invalidation.util.ts`).
+- [x] `[PERF]` Cache read-heavy, low-write mall data:
+  - `GET /categories` and `GET /categories/:id` (TTL 300s, invalidated on admin category create/update/delete/replace).
+  - `GET /store`, `GET /store/category/:categoryId`, and `GET /store/:storeId` (TTL 120s, invalidated on store create/update/status toggle/delete/rating).
+  - Hot `GET /products` / `GET /products/:slug` / store public products and `GET /store/:storeId/manage/dashboard` stats (TTL 60s) with mutation invalidation across products, ratings, cart, wishlist, orders, accept-partial, guest merge, and payment webhooks (skipping cache on cursor/catchall/empty product lists).
+- [x] `[PERF]` Cache authenticated user status lookup in `src/middlewares/authentication.ts` (TTL `AUTH_CACHE_TTL_SECONDS=45s`, lowercased key, dedicated memory bucket) with instant cache eviction on password change/reset, role change, deactivation, soft-delete, refresh reuse, or logout-all (explicit post-commit invalidation + `User` Mongoose hooks).
+- [x] `[PERF]` Add HTTP caching headers (`ETag`, `Cache-Control: public, max-age=..., stale-while-revalidate=...`, `Vary: Accept-Encoding`, including `304` freshness and `no-store` guards on errors/`Set-Cookie`/`Authorization`) via `src/middlewares/http-cache.middleware.ts` on public catalog, store, category, and rating `GET` routes.
 
 ### Done / Verify
-- [ ] Cache hit/miss metrics verify >80% hit rate on repeated catalog/category reads and instant invalidation on admin/owner updates.
-- [ ] Deactivated users are immediately rejected after cache eviction.
+- [x] Cache hit/miss metrics verify >80% hit rate on repeated catalog/category reads and instant invalidation on admin/owner updates (`tests/batch17-caching.test.ts` green).
+- [x] Deactivated users and changed passwords are immediately rejected after cache eviction.
 
 ---
 

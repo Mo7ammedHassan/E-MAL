@@ -10,6 +10,7 @@ import {
 } from "./order-shared.service";
 import { applyDerivedOrderStatus } from "./recompute-order-status.service";
 import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
+import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
 import { ORDER_NOTIFICATION_EVENTS } from "../../notifications/constants/order-notification.constants";
 
 interface MissingItemInput {
@@ -184,6 +185,7 @@ export const updateOrderStoreStatus = async (
     `Store updated section to ${inferredStatus}`,
   );
   await order.save();
+  await invalidateStoreDashboardCache(sid);
 
   if (inferredStatus === "ready") {
     await notifyOrderEvent(order, ORDER_NOTIFICATION_EVENTS.ORDER_READY);

@@ -10,6 +10,12 @@ import {
   PaginationInput,
   resolvePagination,
 } from "../../../utils/pagination.util";
+import cacheService from "../../../services/cache.service";
+import {
+  CACHE_NS,
+  invalidateCategoryCache,
+  stableCacheKey,
+} from "../../../services/cache-invalidation.util";
 import {
   ICreateCategory,
   IUpdateCategory,
@@ -55,39 +61,45 @@ const assertNoCategoryCycle = async (
  */
 export const getAllCategories = async (pagination?: PaginationInput) => {
   const { page, limit, skip } = resolvePagination(pagination);
+  const key = stableCacheKey({ list: "all", page, limit });
 
-  const [categories, total] = await Promise.all([
-    Category.find()
-      .select("name slug parentId createdAt updatedAt")
-      .collation({ locale: "en", strength: 2 })
-      .populate("parentId", "name slug")
-      .sort({ name: 1 })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
-    Category.countDocuments(),
-  ]);
+  return cacheService.getOrSet(CACHE_NS.CATEGORIES, key, 300, async () => {
+    const [categories, total] = await Promise.all([
+      Category.find()
+        .select("name slug parentId createdAt updatedAt")
+        .collation({ locale: "en", strength: 2 })
+        .populate("parentId", "name slug")
+        .sort({ name: 1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Category.countDocuments(),
+    ]);
 
-  return {
-    categories: categories.map((category) => mapCategoryResponse(category)),
-    ...buildPaginationMeta(total, page, limit),
-  };
+    return {
+      categories: categories.map((category) => mapCategoryResponse(category)),
+      ...buildPaginationMeta(total, page, limit),
+    };
+  });
 };
 
 /**
  * Get category by ID
  */
 export const getCategoryById = async (categoryId: ObjectId | string) => {
-  const category = await Category.findById(categoryId)
-    .select("name slug parentId createdAt updatedAt")
-    .populate("parentId", "name slug")
-    .lean();
+  const key = `id:${String(categoryId)}`;
+  return cacheService.getOrSet(CACHE_NS.CATEGORIES, key, 300, async () => {
+    const category = await Category.findById(categoryId)
+      .select("name slug parentId createdAt updatedAt")
+      .populate("parentId", "name slug")
+      .lean();
 
-  if (!category) {
-    throw new AppError("Category not found", 404);
-  }
+    if (!category) {
+      throw new AppError("Category not found", 404);
+    }
 
-  return mapCategoryResponse(category);
+    return mapCategoryResponse(category);
+  });
 };
 
 /**
@@ -129,6 +141,7 @@ export const createNewCategory = async (data: ICreateCategory) => {
     }),
   });
 
+  await invalidateCategoryCache();
   return category;
 };
 
@@ -191,6 +204,7 @@ export const updateCategory = async (
   }
 
   await category.save();
+  await invalidateCategoryCache();
   return category;
 };
 
@@ -305,6 +319,8 @@ export const replaceCategory = async (
     await session.endSession();
   }
 
+  await invalidateCategoryCache();
+
   return {
     oldCategoryId: oldIdStr,
     newCategoryId: newIdStr,
@@ -356,5 +372,6 @@ export const deleteCategory = async (categoryId: ObjectId | string) => {
   }
 
   await Category.findByIdAndDelete(categoryId);
+  await invalidateCategoryCache();
   return { message: "Category deleted successfully" };
 };

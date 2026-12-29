@@ -10,6 +10,7 @@ import { ensureStoreForOwner } from "./shared/ensure-store-for-owner.util";
 import { normalizeVariant } from "./shared/normalize-variant.util";
 import { normalizeVariantsForUpdate } from "./shared/normalize-variants-for-update.util";
 import { toObjectId } from "../../../../utils/to-object-id.util";
+import { invalidateProductCache } from "../../../../services/cache-invalidation.util";
 
 const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
 
@@ -190,5 +191,6 @@ export const updateMyStoreProduct = async (
   });
 
   await product.save();
+  await invalidateProductCache(sid);
   return decorateProductPricing((product as any).toObject());
 };

@@ -17,16 +17,24 @@ import {
   listStoreRatingsHandler,
   updateRatingHandler,
 } from "../controllers/rating.controller";
+import { publicHttpCache } from "../../../middlewares/http-cache.middleware";
 
 const ratingRouter = Router();
 
+const publicRatingsCache = publicHttpCache({
+  maxAgeSeconds: 60,
+  staleWhileRevalidateSeconds: 120,
+});
+
 ratingRouter.get(
   "/store/:storeId",
+  publicRatingsCache,
   validateParams(ratingStoreParamsSchema),
   listStoreRatingsHandler,
 );
 ratingRouter.get(
   "/product/:productId",
+  publicRatingsCache,
   validateParams(ratingProductParamsSchema),
   listProductRatingsHandler,
 );

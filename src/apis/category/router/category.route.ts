@@ -19,13 +19,19 @@ import {
   getCategoryUsage,
   deleteCategory,
 } from "../controllers/category.controller";
+import { publicHttpCache } from "../../../middlewares/http-cache.middleware";
 
 const categoryRouter = Router();
 
 /**
  * Public routes (no auth required)
  */
-categoryRouter.get("/", listCategories);
+const publicCategoryCache = publicHttpCache({
+  maxAgeSeconds: 120,
+  staleWhileRevalidateSeconds: 300,
+});
+
+categoryRouter.get("/", publicCategoryCache, listCategories);
 
 /**
  * Specific routes (before :id routes)
@@ -41,7 +47,12 @@ categoryRouter.get(
 /**
  * Generic routes by ID
  */
-categoryRouter.get("/:id", validateParams(categoryIdParamsSchema), getCategory);
+categoryRouter.get(
+  "/:id",
+  publicCategoryCache,
+  validateParams(categoryIdParamsSchema),
+  getCategory,
+);
 
 /**
  * Admin only routes

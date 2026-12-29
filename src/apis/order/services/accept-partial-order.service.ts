@@ -10,6 +10,10 @@ import { getOwnedOrderDocument } from "./order-shared.service";
 import { applyDerivedOrderStatus } from "./recompute-order-status.service";
 import { calculateDeliveryFee } from "./delivery-fee.service";
 import { restoreOrderItemsStock } from "../../products-and-variants/services/inventory.service";
+import {
+  invalidateProductCache,
+  invalidateStoreDashboardCache,
+} from "../../../services/cache-invalidation.util";
 import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
 import { ORDER_NOTIFICATION_EVENTS } from "../../notifications/constants/order-notification.constants";
 
@@ -19,12 +23,14 @@ export const acceptPartialOrder = async (
 ) => {
   let savedOrder: InstanceType<typeof Order> | null = null;
   let nextStatus: OrderStatus | null = null;
+  let affectedStoreIds: string[] = [];
 
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       savedOrder = null;
       nextStatus = null;
+      affectedStoreIds = [];
 
       const order = await getOwnedOrderDocument(
         String(userId),
@@ -44,6 +50,7 @@ export const acceptPartialOrder = async (
       );
 
       // Snapshot removed items BEFORE mutating order.stores so stock restoration is exact.
+      affectedStoreIds = order.stores.map((s) => String(s.storeId));
       const removedItems: IOrderStoreItem[] = [];
       for (const store of order.stores) {
         const isFullStoreRejection =
@@ -140,6 +147,11 @@ export const acceptPartialOrder = async (
   }
 
   const finalOrder = savedOrder as InstanceType<typeof Order>;
+
+  await invalidateProductCache();
+  await Promise.all(
+    affectedStoreIds.map((sid) => invalidateStoreDashboardCache(sid)),
+  );
 
   if (
     nextStatus === "waiting_payment" ||

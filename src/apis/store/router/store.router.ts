@@ -59,13 +59,20 @@ import {
   payoutMethodParamsSchema,
   updatePayoutMethodSchema,
 } from "../../wallet/validations/payout.validation";
+import { publicHttpCache } from "../../../middlewares/http-cache.middleware";
 
 const storeRouter = Router();
 
+const publicStoreCache = publicHttpCache({
+  maxAgeSeconds: 60,
+  staleWhileRevalidateSeconds: 120,
+});
+
 /* Public */
-storeRouter.get("/", listAllStores);
+storeRouter.get("/", publicStoreCache, listAllStores);
 storeRouter.get(
   "/category/:categoryId",
+  publicStoreCache,
   validateParams(storeCategoryParamsSchema),
   listStoresByCategory,
 );
@@ -83,16 +90,19 @@ storeRouter.get(
 /* Public Store */
 storeRouter.get(
   "/:storeId",
+  publicStoreCache,
   validateParams(storeIdParamSchema),
   getStoreByIdHandler,
 );
 storeRouter.get(
   "/:storeId/products",
+  publicStoreCache,
   validateParams(storeIdParamSchema),
   listStoreProductsPublicHandler,
 );
 storeRouter.get(
   "/:storeId/products/:productId",
+  publicStoreCache,
   validateParams(storeProductParamsSchema),
   getStoreProductPublicHandler,
 );

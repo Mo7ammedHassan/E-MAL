@@ -15,6 +15,11 @@ import {
   decodeKeysetCursor,
   encodeKeysetCursor,
 } from "../../../utils/cursor-pagination.util";
+import cacheService from "../../../services/cache.service";
+import {
+  CACHE_NS,
+  stableCacheKey,
+} from "../../../services/cache-invalidation.util";
 
 type SortOption = "price-asc" | "price-desc" | "newest" | "best-selling";
 
@@ -120,7 +125,45 @@ const buildEffectivePriceExpr = (now: Date) => ({
   ],
 });
 
+const CACHEABLE_LIST_KEYS = new Set([
+  "storeId",
+  "shopId",
+  "category",
+  "search",
+  "minPrice",
+  "maxPrice",
+  "color",
+  "size",
+  "sort",
+  "page",
+  "limit",
+]);
+
 export const listProducts = async (params: ListParams) => {
+  // Skip caching cursor pages or unknown catchall attribute filters to prevent cache-thrashing DoS.
+  const hasUnknownKey = Object.keys(params).some(
+    (k) => !CACHEABLE_LIST_KEYS.has(k),
+  );
+  if (params.cursor || hasUnknownKey) {
+    return listProductsUncached(params);
+  }
+
+  const key = stableCacheKey({
+    list: "public",
+    ...params,
+    page: params.page ?? 1,
+    limit: params.limit ?? 24,
+  });
+  return cacheService.getOrSet(
+    CACHE_NS.PRODUCTS,
+    key,
+    60,
+    async () => listProductsUncached(params),
+    { shouldCache: (res: any) => Array.isArray(res?.products) && res.products.length > 0 },
+  );
+};
+
+const listProductsUncached = async (params: ListParams) => {
   const page = normalizePositiveInt(params.page, 1);
   const limit = Math.min(100, normalizePositiveInt(params.limit, 24));
   const skip = (page - 1) * limit;
@@ -515,6 +558,16 @@ export const getProductBySlug = async (slug: string, storeId?: string) => {
   if (!slug) {
     throw new AppError("Missing slug", 400);
   }
+  const key = stableCacheKey({
+    bySlug: slug.toLowerCase(),
+    storeId: storeId || "",
+  });
+  return cacheService.getOrSet(CACHE_NS.PRODUCTS, key, 60, async () =>
+    getProductBySlugUncached(slug, storeId),
+  );
+};
+
+const getProductBySlugUncached = async (slug: string, storeId?: string) => {
 
   const filter: Record<string, unknown> = {
     slug: slug.toLowerCase(),

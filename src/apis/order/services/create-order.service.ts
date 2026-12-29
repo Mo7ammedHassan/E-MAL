@@ -3,6 +3,10 @@ import Address from "../../address/model/address.model";
 import User from "../../auth/models/user.model";
 import Cart from "../../cart/models/cart.model";
 import { buildOwnerQuery } from "../../../utils/cart-owner.util";
+import {
+  invalidateProductCache,
+  invalidateStoreDashboardCache,
+} from "../../../services/cache-invalidation.util";
 import { resolveVariantPrice } from "../../products-and-variants/services/resolve-variant-price.util";
 import Store from "../../store/models/store.model";
 import AppError from "../../../utils/app-error";
@@ -243,6 +247,14 @@ export const createOrder = async (input: CreateOrderInput) => {
   if (!createdOrder) {
     throw new AppError("Failed to create order", 500);
   }
+
+  const finalOrder = createdOrder as any;
+  await invalidateProductCache();
+  await Promise.all(
+    (finalOrder.stores || []).map((s: any) =>
+      invalidateStoreDashboardCache(s.storeId),
+    ),
+  );
 
   await notifyOrderEvent(createdOrder, ORDER_NOTIFICATION_EVENTS.ORDER_CREATED);
 

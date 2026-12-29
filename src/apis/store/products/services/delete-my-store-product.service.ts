@@ -6,6 +6,7 @@ import Cart from "../../../cart/models/cart.model";
 import WishList from "../../../wish-list/models/wish-list.model";
 import { ensureStoreForOwner } from "./shared/ensure-store-for-owner.util";
 import { toObjectId } from "../../../../utils/to-object-id.util";
+import { invalidateProductCache } from "../../../../services/cache-invalidation.util";
 
 /**
  * Soft-delete (deactivate) a store product and remove it from carts/wishlists.
@@ -47,4 +48,6 @@ export const deleteMyStoreProduct = async (
   } finally {
     await session.endSession();
   }
+
+  await invalidateProductCache(sid);
 };

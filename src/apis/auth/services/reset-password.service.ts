@@ -5,6 +5,7 @@ import User from "../models/user.model";
 import VerifyTokens from "../models/verify-tokens.model";
 import logoutAllDevices from "./logoutAllDevices.service";
 import { consumeActiveResetToken } from "./token.service";
+import { invalidateAuthUserCache } from "../../../services/cache-invalidation.util";
 
 const resetPassword = async (
   raw: string,
@@ -55,6 +56,7 @@ const resetPassword = async (
 
   await logoutAllDevices(String(user._id));
   await VerifyTokens.deleteOne({ _id: tokenDoc._id });
+  await invalidateAuthUserCache(user._id);
 
   return true;
 };

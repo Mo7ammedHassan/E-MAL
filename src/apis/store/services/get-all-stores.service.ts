@@ -7,6 +7,8 @@ import {
   PaginationMeta,
   resolvePagination,
 } from "../../../utils/pagination.util";
+import cacheService from "../../../services/cache.service";
+import { CACHE_NS, stableCacheKey } from "../../../services/cache-invalidation.util";
 
 export interface PaginatedStoresResponse extends PaginationMeta {
   stores: IStoreResponse[];
@@ -20,26 +22,30 @@ export const getAllActiveStores = async (
   floor?: string,
 ): Promise<PaginatedStoresResponse> => {
   const { page, limit, skip } = resolvePagination(pagination);
-  const filter: Record<string, unknown> = { isActive: true, deletedAt: null };
-  if (floor) {
-    filter.floor = floor;
-  }
+  const key = stableCacheKey({ list: "active", page, limit, floor: floor || "" });
 
-  const [stores, total] = await Promise.all([
-    Store.find(filter as any)
-      .select("-__v -deletedAt")
-      .populate("categoryId", "name slug")
-      .sort({ name: 1 })
-      .skip(skip)
-      .limit(limit)
-      .lean(),
-    Store.countDocuments(filter as any),
-  ]);
+  return cacheService.getOrSet(CACHE_NS.STORES, key, 120, async () => {
+    const filter: Record<string, unknown> = { isActive: true, deletedAt: null };
+    if (floor) {
+      filter.floor = floor;
+    }
 
-  return {
-    stores: stores.map((store) => mapStoreResponse(store)) as IStoreResponse[],
-    ...buildPaginationMeta(total, page, limit),
-  };
+    const [stores, total] = await Promise.all([
+      Store.find(filter as any)
+        .select("-__v -deletedAt")
+        .populate("categoryId", "name slug")
+        .sort({ name: 1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Store.countDocuments(filter as any),
+    ]);
+
+    return {
+      stores: stores.map((store) => mapStoreResponse(store)) as IStoreResponse[],
+      ...buildPaginationMeta(total, page, limit),
+    };
+  });
 };
 
 /**

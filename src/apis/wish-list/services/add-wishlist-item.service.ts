@@ -6,6 +6,7 @@ import {
   buildOwnerQuery,
   OwnerScope,
 } from "../../../utils/cart-owner.util";
+import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
 
 type AddWishItemParams = {
   variantId: ObjectId | string;
@@ -57,7 +58,10 @@ export const addItemToWishList = async (params: AddWishItemParams) => {
     { returnDocument: "after" },
   );
 
-  if (pushed) return pushed;
+  if (pushed) {
+    await invalidateStoreDashboardCache(storeId);
+    return pushed;
+  }
 
   return WishList.findOne(queryFilter as any);
 };

@@ -3,6 +3,7 @@ import AppError from "../../../utils/app-error";
 import { toMinorUnits } from "../../../utils/money.util";
 import Order from "../models/order.model";
 import Payment from "../models/payment.model";
+import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
 import { getOrderDocument } from "./order-shared.service";
 import {
   appendOrderStatusHistory,
@@ -25,12 +26,14 @@ export const handlePaymentWebhook = async (
 ): Promise<{ duplicate: boolean }> => {
   let duplicate = false;
   let resolvedOrderId: string | undefined = payload.orderId;
+  let affectedStoreIds: string[] = [];
 
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       duplicate = false;
       resolvedOrderId = payload.orderId;
+      affectedStoreIds = [];
 
       let paymentDoc = payload.providerOrderId
         ? await Payment.findOne({
@@ -46,6 +49,7 @@ export const handlePaymentWebhook = async (
       }
 
       const order = await getOrderDocument(resolvedOrderId, session);
+      affectedStoreIds = order.stores.map((s) => String(s.storeId));
 
       if (order.payment.method !== "online") {
         throw new AppError("Order is not configured for online payment", 400);
@@ -273,6 +277,12 @@ export const handlePaymentWebhook = async (
     throw err;
   } finally {
     await session.endSession();
+  }
+
+  if (!duplicate && affectedStoreIds.length > 0) {
+    await Promise.all(
+      affectedStoreIds.map((sid) => invalidateStoreDashboardCache(sid)),
+    );
   }
 
   return { duplicate };

@@ -28,6 +28,7 @@ import {
   sentPushNotificationsInTest,
   waitForPendingExternalNotifications,
 } from "../../src/apis/notifications/services/external-notification.service";
+import cacheService from "../../src/services/cache.service";
 import environment from "../../src/config/environment";
 
 export const TEST_MONGODB_URI =
@@ -86,6 +87,7 @@ export const connectTestDb = async () => {
 
 export const disconnectTestDb = async () => {
   await waitForPendingExternalNotifications();
+  await cacheService.disconnect();
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
@@ -120,6 +122,8 @@ export const resetTestDatabase = async () => {
   sentEmailsInTest.length = 0;
   sentSmsInTest.length = 0;
   sentPushNotificationsInTest.length = 0;
+  await cacheService.clearAll();
+  cacheService.resetMetrics();
   await ensureSystemWallets();
 };
 

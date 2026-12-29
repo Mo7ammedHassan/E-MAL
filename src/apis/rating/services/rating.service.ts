@@ -15,6 +15,10 @@ import {
   CreateRatingInput,
   UpdateRatingInput,
 } from "../validations/rating.validation";
+import {
+  invalidateProductCache,
+  invalidateStoreCache,
+} from "../../../services/cache-invalidation.util";
 
 const mapRatingDoc = (doc: any, options: { publicView?: boolean } = {}) => {
   const plain = typeof doc?.toObject === "function" ? doc.toObject() : { ...doc };
@@ -207,6 +211,12 @@ export const createRating = async (
     await session.endSession();
   }
 
+  if (body.targetType === "store") {
+    await invalidateStoreCache(tid);
+  } else {
+    await invalidateProductCache();
+  }
+
   return {
     rating: mapRatingDoc(createdDoc),
     ...summary,
@@ -307,6 +317,12 @@ export const updateRating = async (
     await session.endSession();
   }
 
+  if (updatedDoc.targetType === "store") {
+    await invalidateStoreCache(updatedDoc.targetId);
+  } else {
+    await invalidateProductCache();
+  }
+
   return {
     rating: mapRatingDoc(updatedDoc),
     ...summary,
@@ -321,11 +337,15 @@ export const deleteRating = async (
   const rid = toObjectId(ratingId, "ratingId");
 
   let summary = { averageRating: 0, ratingsCount: 0 };
+  let deletedTargetType: RatingTargetType | null = null;
+  let deletedTargetId: mongoose.Types.ObjectId | null = null;
 
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       summary = { averageRating: 0, ratingsCount: 0 };
+      deletedTargetType = null;
+      deletedTargetId = null;
 
       const doc = await Rating.findById(rid).session(session);
       if (!doc) {
@@ -341,10 +361,18 @@ export const deleteRating = async (
       const targetId = doc.targetId;
       await Rating.deleteOne({ _id: doc._id }, { session });
 
+      deletedTargetType = targetType;
+      deletedTargetId = targetId;
       summary = await recalculateTargetRating(targetType, targetId, session);
     });
   } finally {
     await session.endSession();
+  }
+
+  if (deletedTargetType === "store" && deletedTargetId) {
+    await invalidateStoreCache(deletedTargetId);
+  } else if (deletedTargetType === "product") {
+    await invalidateProductCache();
   }
 
   return {
