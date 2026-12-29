@@ -38,6 +38,8 @@
     "build": "tsc && node -e \"const fs=require('fs');fs.cpSync('src/apis/auth/templates','dist/apis/auth/templates',{recursive:true});\"",
     "start": "node dist/app.js",
     "typecheck": "tsc --noEmit",
+    "db:local": "\"C:\\Program Files\\MongoDB\\Server\\8.0\\bin\\mongod.exe\" --replSet rs0 --port 27018 --bind_ip 127.0.0.1 --dbpath .mongodb-data",
+    "db:seed": "tsx src/scripts/seed-local.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
