@@ -575,12 +575,24 @@
 ## Batch 19 — HTTP Compression, Graceful Shutdown, Observability & Load Benchmarks
 
 ### Tasks
-- [ ] `[PERF]` Add HTTP response compression (`compression` middleware with >1KB threshold) for JSON API responses in `src/app.ts`.
-- [ ] `[PERF]` Configure Node HTTP server tuning (`server.keepAliveTimeout`, `server.headersTimeout`) and graceful shutdown (`SIGTERM`/`SIGINT` draining HTTP server, Socket.IO, queue workers, and MongoDB cleanly).
-- [ ] `[PERF]` Add low-overhead structured logging (`pino` + `pino-http`) with per-request `responseTime`, Mongoose slow-query hook (warn on queries >100ms), and `/health` + `/ready` probes.
-- [ ] `[PERF]` Add a repeatable load-testing script (`k6` or `autocannon`) covering hot endpoints (`GET /products`, `GET /cart`, `POST /orders`, `PATCH /store/:storeId/manage/orders/:orderId`) and record p50/p95/p99 latency + RPS baselines before/after Part 3.
+- [x] `[PERF]` Add HTTP response compression (`compression` middleware with >1KB threshold and `x-no-compression` bypass) for JSON API responses in `src/app.ts`.
+- [x] `[PERF]` Configure Node HTTP server tuning (`server.keepAliveTimeout = 65_000`, `server.headersTimeout = 66_000`) and idempotent graceful shutdown (`SIGTERM`/`SIGINT` via `process.on`, `closeIdleConnections()` + closing Socket.IO before awaiting HTTP drain + fallback `closeAllConnections()`, then job queue, email transporter, cache, and MongoDB).
+- [x] `[PERF]` Add low-overhead structured logging (`pino` + `pino-http` in `src/utils/logger.ts` with header/query redaction and `/auth/reset-password/:token` path redaction), per-client MongoDB slow-query monitor (`src/utils/slow-query-logger.ts`, default `100ms`), and `/health` + `/ready` probes (`src/apis/health/router/health.router.ts`, `no-store`, bounded 2s ping timeout, `503` on shutdown).
+- [x] `[PERF]` Add repeatable `autocannon` load-testing script (`npm run perf:bench` -> `src/scripts/load-benchmark.ts`) covering `GET /products`, `GET /cart`, `POST /orders`, and `PATCH /store/:storeId/manage/orders/:orderId` against isolated loopback `e-mall-test` DB with true nearest-rank `p95`, `errors`/`timeouts` assertions, and cache hit-rate reporting.
+
+### Benchmark Baseline (Post-Part 3, isolated local MongoDB 8.0 `rs0` `e-mall-test`, `2026-12-29`)
+> **Honest note:** No pre-Part 3 `autocannon` run was captured before Batch 16, so the table below is the recorded **post-Part 3 baseline** for future regressions/comparisons.
+
+| Endpoint | Requests | `2xx` | `non2xx` / `5xx` / Errors / Timeouts | Avg RPS | `p50` (ms) | `p95` (ms) | `p99` (ms) |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| `GET /products` (`c=10, 3s`) | 8,170 | 8,170 | 0 / 0 / 0 / 0 | 2,724.34 | 3 | 5.99 | 9 |
+| `GET /cart` (`c=10, 3s`) | 1,012 | 1,012 | 0 / 0 / 0 / 0 | 337.34 | 27 | 39.72 | 62 |
+| `POST /orders` (`c=1, n=30`) | 30 | 30 | 0 / 0 / 0 / 0 | 30 | 15 | 24.59 | 54 |
+| `PATCH /store/:id/manage/orders/:id` (`c=1, n=30`) | 30 | 30 | 0 / 0 / 0 / 0 | 30 | 7 | 10.34 | 13 |
+
+Cache metrics during benchmark: `backend=memory`, `hits=9231`, `misses=33`, `hitRate=99.6%`.
 
 ### Done / Verify
-- [ ] Load test runs cleanly with documented p50/p95/p99 latency & zero 5xx errors.
-- [ ] Slow-query logger flags synthetic slow queries.
-- [ ] Graceful shutdown drains connections and exits cleanly with code `0`.
+- [x] Load test runs cleanly with documented `p50`/`p95`/`p99` latency, `0` `non2xx`, `0` `5xx`, `0` errors, and `0` timeouts.
+- [x] Slow-query logger flags synthetic slow queries and ignores heartbeat commands (`ping`).
+- [x] Graceful shutdown drains HTTP keep-alive sockets, live WebSocket connections, Socket.IO, queue, cache, and MongoDB cleanly in `<5s` with exit code `0` (`tests/batch19-observability.test.ts` 6/6, full suite **11/11 files / 38/38 tests**, OpenAPI **96 paths / 115 operations**).

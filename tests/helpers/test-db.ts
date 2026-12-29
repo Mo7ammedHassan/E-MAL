@@ -34,6 +34,7 @@ import {
 import cacheService from "../../src/services/cache.service";
 import jobQueue from "../../src/services/job-queue.service";
 import { closeSocketServer } from "../../src/socket/socket.server";
+import { attachSlowQueryMonitor } from "../../src/utils/slow-query-logger";
 import environment from "../../src/config/environment";
 
 export const TEST_MONGODB_URI =
@@ -80,7 +81,8 @@ export const connectTestDb = async () => {
     throw new Error("Test DB helper refuses to run outside NODE_ENV=test");
   }
 
-  await mongoose.connect(TEST_MONGODB_URI);
+  await mongoose.connect(TEST_MONGODB_URI, { monitorCommands: true });
+  attachSlowQueryMonitor(mongoose.connection);
   const dbName = mongoose.connection.name;
   if (!dbName.toLowerCase().endsWith("test")) {
     await mongoose.disconnect();

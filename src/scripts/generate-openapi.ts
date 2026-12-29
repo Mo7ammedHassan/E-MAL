@@ -56,6 +56,9 @@ export const discoverExpressRoutes = (
 
 const isPublicRoute = (route: DiscoveredRoute): boolean => {
   const key = `${route.method.toUpperCase()} ${route.path}`;
+  if (key === "GET /health" || key === "GET /ready") {
+    return true;
+  }
   if (
     key === "POST /auth/send-phone-verification" ||
     key === "PATCH /auth/phone-verification" ||
@@ -125,6 +128,8 @@ const buildSummary = (route: DiscoveredRoute): string => {
   const verb = route.method.toUpperCase();
   const key = `${verb} ${route.path}`;
   const overrides: Record<string, string> = {
+    "GET /health": "Liveness probe for HTTP server health",
+    "GET /ready": "Readiness probe checking MongoDB, cache, and queue status",
     "POST /auth/register": "Register a new customer account",
     "POST /auth/login": "Authenticate user and issue access/refresh tokens",
     "POST /auth/refresh": "Rotate refresh token cookie and issue new access token",
@@ -350,6 +355,49 @@ export const buildOpenApiSpec = (
       route.path !== "/wishlist/item"
         ? "201"
         : "200";
+
+    const isHealthProbe =
+      route.method === "get" &&
+      (route.path === "/health" || route.path === "/ready");
+
+    if (isHealthProbe) {
+      const okStatus = route.path === "/health" ? "ok" : "ready";
+      const downStatus =
+        route.path === "/health" ? "shutting_down" : "not_ready";
+      paths[route.path][route.method] = {
+        tags: [route.tag],
+        summary: buildSummary(route),
+        responses: {
+          "200": {
+            description: "Healthy / ready",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: okStatus },
+                  },
+                },
+              },
+            },
+          },
+          "503": {
+            description: "Shutting down or dependency unavailable",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    status: { type: "string", example: downStatus },
+                  },
+                },
+              },
+            },
+          },
+        },
+      };
+      continue;
+    }
 
     const op: Record<string, any> = {
       tags: [route.tag],

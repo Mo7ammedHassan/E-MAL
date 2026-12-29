@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 import environment from "./config/environment";
+import logger from "./utils/logger";
+import { attachSlowQueryMonitor } from "./utils/slow-query-logger";
 
 async function connectDB(): Promise<void> {
   if (!environment.MONGODB_URI) {
@@ -13,10 +15,12 @@ async function connectDB(): Promise<void> {
       serverSelectionTimeoutMS: environment.MONGO_SERVER_SELECTION_TIMEOUT_MS,
       socketTimeoutMS: environment.MONGO_SOCKET_TIMEOUT_MS,
       autoIndex: environment.NODE_ENV !== "production",
+      monitorCommands: true,
     });
-    console.log("Connected successfully to database");
+    attachSlowQueryMonitor(mongoose.connection);
+    logger.info("Connected successfully to database");
   } catch (err) {
-    console.error("Database connection error:", err);
+    logger.error({ err }, "Database connection error");
     throw err;
   }
 }

@@ -350,6 +350,46 @@ const UNPAID_ORDER_TIMEOUT_MINUTES = parsePositiveInt(
   "UNPAID_ORDER_TIMEOUT_MINUTES",
 );
 
+const VALID_LOG_LEVELS = new Set([
+  "fatal",
+  "error",
+  "warn",
+  "info",
+  "debug",
+  "trace",
+  "silent",
+]);
+const rawLogLevel = (
+  process.env.LOG_LEVEL || (NODE_ENV === "test" ? "silent" : "info")
+)
+  .trim()
+  .toLowerCase();
+if (!VALID_LOG_LEVELS.has(rawLogLevel)) {
+  throw new Error(
+    "Environment variable LOG_LEVEL must be one of: fatal, error, warn, info, debug, trace, silent.",
+  );
+}
+const LOG_LEVEL = rawLogLevel as
+  | "fatal"
+  | "error"
+  | "warn"
+  | "info"
+  | "debug"
+  | "trace"
+  | "silent";
+
+const SLOW_QUERY_THRESHOLD_MS = parsePositiveInt(
+  process.env.SLOW_QUERY_THRESHOLD_MS,
+  100,
+  "SLOW_QUERY_THRESHOLD_MS",
+);
+
+const SHUTDOWN_TIMEOUT_MS = parsePositiveInt(
+  process.env.SHUTDOWN_TIMEOUT_MS,
+  10000,
+  "SHUTDOWN_TIMEOUT_MS",
+);
+
 const KASHIER_MERCHANT_ID = process.env.KASHIER_MERCHANT_ID?.trim() || undefined;
 const KASHIER_API_KEY = process.env.KASHIER_API_KEY?.trim() || undefined;
 const KASHIER_SECRET_KEY = process.env.KASHIER_SECRET_KEY?.trim() || undefined;
@@ -419,6 +459,9 @@ const environment = {
   QUEUE_MAX_RETRIES,
   BACKGROUND_JOBS_ENABLED,
   UNPAID_ORDER_TIMEOUT_MINUTES,
+  LOG_LEVEL,
+  SLOW_QUERY_THRESHOLD_MS,
+  SHUTDOWN_TIMEOUT_MS,
 };
 
 export default environment;
