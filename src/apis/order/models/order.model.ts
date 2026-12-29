@@ -77,6 +77,9 @@ export interface IOrderStore {
   rejectionReason?: string;
   items: IOrderStoreItem[];
   subtotal: number;
+  commissionRate?: number;
+  commissionAmount?: number;
+  netStoreAmount?: number;
 }
 
 export interface IMissingOrderItem {
@@ -255,6 +258,19 @@ const OrderStoreSchema = new Schema<IOrderStore>(
     subtotal: {
       type: Number,
       required: true,
+      min: 0,
+    },
+    commissionRate: {
+      type: Number,
+      min: 0,
+      max: 1,
+    },
+    commissionAmount: {
+      type: Number,
+      min: 0,
+    },
+    netStoreAmount: {
+      type: Number,
       min: 0,
     },
   },

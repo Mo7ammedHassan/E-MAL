@@ -68,16 +68,17 @@ export const getCategory: RequestHandler<
 export const createCategory: RequestHandler<
   {},
   { status: string; message: string; data: { category: any } },
-  { name: string; parentId?: string }
+  { name: string; parentId?: string; commissionRate?: number }
 > = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { name, parentId } = req.body;
+    const { name, parentId, commissionRate } = req.body;
 
     if (!name) throw new AppError("Missing required fields", 400);
 
     const data: ICreateCategory = {
       name,
       ...(parentId && { parentId }),
+      ...(commissionRate !== undefined && { commissionRate }),
     };
 
     const category = await createNewCategory(data);
@@ -101,15 +102,16 @@ export const createCategory: RequestHandler<
 export const updateCategoryHandler: RequestHandler<
   { id: string },
   { status: string; message: string; data: { category: any } },
-  { name?: string; parentId?: string }
+  { name?: string; parentId?: string; commissionRate?: number | null }
 > = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
-    const { name, parentId } = req.body;
+    const { name, parentId, commissionRate } = req.body;
     const data: IUpdateCategory = {};
 
     if (name) data.name = name;
     if (parentId) data.parentId = parentId;
+    if (commissionRate !== undefined) data.commissionRate = commissionRate;
 
     const category = await updateCategory(id as unknown as ObjectId, data);
 

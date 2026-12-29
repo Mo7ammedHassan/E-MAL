@@ -68,7 +68,7 @@ export const getAllCategories = async (pagination?: PaginationInput) => {
   ]);
 
   return {
-    categories: categories.map(mapCategoryResponse),
+    categories: categories.map((category) => mapCategoryResponse(category)),
     ...buildPaginationMeta(total, page, limit),
   };
 };
@@ -122,6 +122,9 @@ export const createNewCategory = async (data: ICreateCategory) => {
     name: trimmedName,
     slug,
     ...(data.parentId && { parentId: data.parentId }),
+    ...(data.commissionRate !== undefined && {
+      commissionRate: data.commissionRate,
+    }),
   });
 
   return category;
@@ -178,6 +181,11 @@ export const updateCategory = async (
 
     await assertNoCategoryCycle(String(categoryId), String(data.parentId));
     category.parentId = data.parentId;
+  }
+
+  if (data.commissionRate !== undefined) {
+    category.commissionRate =
+      data.commissionRate === null ? undefined : data.commissionRate;
   }
 
   await category.save();

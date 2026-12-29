@@ -12,6 +12,10 @@ import Address from "../apis/address/model/address.model";
 import Category from "../apis/category/models/category.model";
 import Store from "../apis/store/models/store.model";
 import { Product } from "../apis/products-and-variants/model/products-and-variants.model";
+import Wallet from "../apis/wallet/models/wallet.model";
+import WalletTransaction from "../apis/wallet/models/wallet-transaction.model";
+import PaymentSplit from "../apis/wallet/models/payment-split.model";
+import { ensureSystemWallets } from "../apis/wallet/services/ledger.service";
 
 const DEFAULT_TEST_PASSWORD = process.env.SEED_PASSWORD || "Test@1234";
 const shouldReset = process.argv.includes("--reset");
@@ -169,10 +173,17 @@ async function seed() {
     LoginSession.syncIndexes(),
     Store.syncIndexes(),
     Product.syncIndexes(),
+    Wallet.syncIndexes(),
+    WalletTransaction.syncIndexes(),
+    PaymentSplit.syncIndexes(),
   ]);
+  await ensureSystemWallets();
 
   if (shouldReset) {
     await Promise.all([
+      WalletTransaction.collection.deleteMany({}),
+      PaymentSplit.collection.deleteMany({}),
+      Wallet.collection.deleteMany({}),
       Product.deleteMany({}),
       Store.deleteMany({}),
       Category.deleteMany({}),
@@ -183,6 +194,7 @@ async function seed() {
       LoginSession.deleteMany({}),
       VerifyTokens.deleteMany({}),
     ]);
+    await ensureSystemWallets();
     console.log("Cleared local collections (--reset).");
   }
 

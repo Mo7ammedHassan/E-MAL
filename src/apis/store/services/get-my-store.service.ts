@@ -20,6 +20,7 @@ export const getMyStore = async (
     ]);
     return mapStoreResponse((store as any).toObject(), {
       includeOwner: true,
+      includeCommission: true,
     }) as IStoreResponse;
   } catch (error: any) {
     throw error;

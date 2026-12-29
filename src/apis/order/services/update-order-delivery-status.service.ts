@@ -4,6 +4,7 @@ import { mapOrderResponse } from "../../../utils/response-mappers";
 import { Role } from "../../auth/models/user.model";
 import Order, { DeliveryStatus } from "../models/order.model";
 import { incrementOrderProductsSalesCount } from "../../products-and-variants/services/inventory.service";
+import { releaseOrderSplitsToAvailable } from "../../wallet/services/order-settlement.service";
 import {
   getOrderDocument,
   idsEqual,
@@ -153,9 +154,20 @@ export const updateOrderDeliveryStatus = async (
           );
         }
 
-        // Save first so optimisticConcurrency prevents duplicate salesCount increments.
+        // Save first so optimisticConcurrency prevents duplicate salesCount increments / wallet releases.
         await order.save({ session });
         await incrementOrderProductsSalesCount(order.stores, session);
+
+        if (
+          order.payment.method === "online" &&
+          order.payment.status === "paid"
+        ) {
+          await releaseOrderSplitsToAvailable({
+            orderId: order._id,
+            actorId: input.actorId ? String(input.actorId) : undefined,
+            session,
+          });
+        }
 
         deliveredOrder = order;
       });

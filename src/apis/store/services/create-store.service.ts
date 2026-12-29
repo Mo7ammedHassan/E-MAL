@@ -4,6 +4,7 @@ import Category, { ICategory } from "../../category/models/category.model";
 import Store from "../models/store.model";
 import { ICreateStore } from "../types/create-store.types";
 import { createNewCategory } from "../../category/services/category.service";
+import { getOrCreateStoreWallet } from "../../wallet/services/ledger.service";
 
 const createNewStore = async (data: ICreateStore) => {
   const email = data.email;
@@ -69,7 +70,13 @@ const createNewStore = async (data: ICreateStore) => {
     ...(data.closingTime && { closingTime: data.closingTime }),
     ...(data.authorizedBrand && { authorizedBrand: data.authorizedBrand }),
     ...(data.floor && { floor: data.floor.trim() }),
+    ...(data.commissionRate !== undefined && {
+      commissionRate: data.commissionRate,
+    }),
   });
+
+  // Pre-create store wallet so concurrent first online payments skip upsert races.
+  await getOrCreateStoreWallet(store._id as any);
 
   // Promote regular users to OWNER without demoting ADMIN/ACCOUNTING/FULFILLMENT.
   if (user.role === Role.USER) {
@@ -82,6 +89,9 @@ const createNewStore = async (data: ICreateStore) => {
     storeId: store._id,
     storeLogo: store.logo,
     storeFloor: store.floor,
+    ...(store.commissionRate !== undefined && {
+      commissionRate: store.commissionRate,
+    }),
     storeCategory: category!.name,
     storeOpeningTime: store.openingTime,
     storeClosingTime: store.closingTime,

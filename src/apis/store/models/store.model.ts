@@ -9,6 +9,7 @@ interface IStore {
   authorizedBrand: string;
   isActive: boolean;
   floor?: string;
+  commissionRate?: number;
   openingTime: string;
   closingTime: string;
   createdAt: Date;
@@ -38,6 +39,11 @@ const StoreSchema = new mongoose.Schema<IStore>(
       type: String,
       trim: true,
       maxlength: 30,
+    },
+    commissionRate: {
+      type: Number,
+      min: 0,
+      max: 1,
     },
     isActive: {
       type: Boolean,

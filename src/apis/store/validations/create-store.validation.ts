@@ -44,6 +44,12 @@ export const createStoreSchema = z.object({
     .max(30, "Floor is too long")
     .optional(),
 
+  commissionRate: z
+    .number()
+    .min(0, "Commission rate cannot be negative")
+    .max(1, "Commission rate cannot exceed 1")
+    .optional(),
+
   logo: z
     .string()
     .trim()
@@ -97,6 +103,13 @@ export const updateStoreSchema = z
       .trim()
       .min(1, "Floor cannot be empty")
       .max(30, "Floor is too long")
+      .optional(),
+
+    commissionRate: z
+      .number()
+      .min(0, "Commission rate cannot be negative")
+      .max(1, "Commission rate cannot exceed 1")
+      .nullable()
       .optional(),
 
     logo: z

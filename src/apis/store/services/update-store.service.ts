@@ -22,6 +22,10 @@ export const updateMyStore = async (
     throw new AppError("Only admin can change store active status", 403);
   }
 
+  if (updateData.commissionRate !== undefined && userRole !== Role.ADMIN) {
+    throw new AppError("Only admin can change store commission rate", 403);
+  }
+
   if (updateData.categoryId) {
     const categoryExists = await Category.findById(updateData.categoryId);
     if (!categoryExists) {
@@ -67,6 +71,13 @@ export const updateMyStore = async (
     store.isActive = updateData.isActive;
   }
 
+  if (updateData.commissionRate !== undefined) {
+    store.commissionRate =
+      updateData.commissionRate === null
+        ? undefined
+        : updateData.commissionRate;
+  }
+
   const savedStore = await (store as any).save();
   await (savedStore as any).populate([
     { path: "categoryId", select: "name slug" },
@@ -74,5 +85,6 @@ export const updateMyStore = async (
   ]);
   return mapStoreResponse((savedStore as any).toObject(), {
     includeOwner: true,
+    includeCommission: true,
   }) as IStoreResponse;
 };

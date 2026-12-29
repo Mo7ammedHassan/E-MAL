@@ -9,6 +9,7 @@ export interface IStoreResponse {
   owner?: UserRef | null;
   authorizedBrand?: string;
   floor?: string;
+  commissionRate?: number;
   isActive: boolean;
   openingTime?: string;
   closingTime?: string;
@@ -39,6 +40,7 @@ export interface IStoreWithProductCountResponse {
   owner?: UserRef | null;
   authorizedBrand?: string;
   floor?: string;
+  commissionRate?: number;
   isActive: boolean;
   openingTime?: string;
   closingTime?: string;
@@ -58,4 +60,5 @@ export interface IUpdateStoreRequest {
   categoryId?: ObjectId;
   authorizedBrand?: string;
   floor?: string;
+  commissionRate?: number | null;
 }

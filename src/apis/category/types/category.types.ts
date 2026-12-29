@@ -4,11 +4,13 @@ import { CategoryRef } from "../../../types/ref.types";
 export interface ICreateCategory {
   name: string;
   parentId?: ObjectId;
+  commissionRate?: number;
 }
 
 export interface IUpdateCategory {
   name?: string;
   parentId?: ObjectId;
+  commissionRate?: number | null;
 }
 
 export interface IReplaceCategory {
@@ -20,6 +22,7 @@ export interface ICategoryResponse {
   name: string;
   slug: string;
   parent?: CategoryRef | null;
+  commissionRate?: number;
   createdAt: Date;
   updatedAt: Date;
 }

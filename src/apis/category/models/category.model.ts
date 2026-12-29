@@ -6,6 +6,7 @@ export interface ICategory {
     name: string;
     slug: string;
     parentId: ObjectId;
+    commissionRate?: number;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -23,6 +24,11 @@ export const CategorySchema = new mongoose.Schema<ICategory>(
     parentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
+    },
+    commissionRate: {
+      type: Number,
+      min: 0,
+      max: 1,
     },
   },
   {

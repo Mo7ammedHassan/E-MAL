@@ -106,7 +106,7 @@ export const toProductRef = (product: any): ProductRef | null => {
 
 export const mapStoreResponse = (
   store: any,
-  options: { includeOwner?: boolean } = {},
+  options: { includeOwner?: boolean; includeCommission?: boolean } = {},
 ) => {
   if (!store || typeof store !== "object") return store;
 
@@ -114,6 +114,10 @@ export const mapStoreResponse = (
 
   mapRefField(next, "categoryId", "category", toCategoryRef, true);
   mapRefField(next, "ownerId", "owner", toUserRef, Boolean(options.includeOwner));
+
+  if (!options.includeCommission) {
+    delete next.commissionRate;
+  }
 
   return next;
 };
@@ -144,12 +148,19 @@ export const mapProductResponse = (
   return next;
 };
 
-export const mapCategoryResponse = (category: any) => {
+export const mapCategoryResponse = (
+  category: any,
+  options: { includeCommission?: boolean } = {},
+) => {
   if (!category || typeof category !== "object") return category;
 
   const next: any = toPlainObject(category);
 
   mapRefField(next, "parentId", "parent", toCategoryRef, true);
+
+  if (!options.includeCommission) {
+    delete next.commissionRate;
+  }
 
   return next;
 };
@@ -211,12 +222,21 @@ export const mapWishListResponse = (
   return next;
 };
 
-const mapOrderStoreEntry = (storeEntry: any) => {
+const mapOrderStoreEntry = (
+  storeEntry: any,
+  options: { includeCommission?: boolean } = {},
+) => {
   if (!storeEntry || typeof storeEntry !== "object") return storeEntry;
 
   const storeCopy: any = toPlainObject(storeEntry);
 
   mapRefField(storeCopy, "storeId", "store", toStoreRef, true);
+
+  if (!options.includeCommission) {
+    delete storeCopy.commissionRate;
+    delete storeCopy.commissionAmount;
+    delete storeCopy.netStoreAmount;
+  }
 
   if (Array.isArray(storeCopy.items)) {
     storeCopy.items = storeCopy.items.map(mapItemProductStore);
@@ -227,7 +247,7 @@ const mapOrderStoreEntry = (storeEntry: any) => {
 
 export const mapOrderResponse = (
   order: any,
-  options: { includeUser?: boolean } = {},
+  options: { includeUser?: boolean; includeCommission?: boolean } = {},
 ) => {
   if (!order || typeof order !== "object") return order;
 
@@ -236,7 +256,11 @@ export const mapOrderResponse = (
   mapRefField(next, "userId", "user", toUserRef, Boolean(options.includeUser));
 
   if (Array.isArray(next.stores)) {
-    next.stores = next.stores.map(mapOrderStoreEntry);
+    next.stores = next.stores.map((entry: any) =>
+      mapOrderStoreEntry(entry, {
+        includeCommission: Boolean(options.includeCommission),
+      }),
+    );
   }
 
   if (next.payment && typeof next.payment === "object") {
@@ -305,7 +329,9 @@ export const mapStoreOrderResponse = (order: any, storeId: any) => {
     next.stores = next.stores
       .filter((s: any) => extractIdString(s?.storeId) === targetStoreId)
       .map((s: any) => {
-        const storeCopy: any = mapOrderStoreEntry(s);
+        const storeCopy: any = mapOrderStoreEntry(s, {
+          includeCommission: true,
+        });
 
         // Ensure subtotal exists and is a number
         if (typeof storeCopy.subtotal !== "number") {

@@ -58,6 +58,32 @@ const parseNonNegativeNumber = (
   return parsed;
 };
 
+const parseRate = (
+  raw: string | undefined,
+  fallback: number,
+  name: string,
+): number => {
+  if (!raw || raw.trim() === "") {
+    return fallback;
+  }
+  const trimmed = raw.split("#")[0].replace(/;+$/, "").trim();
+  if (trimmed === "") {
+    return fallback;
+  }
+  if (!/^\d+(?:\.\d{1,4})?$/.test(trimmed)) {
+    throw new Error(
+      `Environment variable ${name} must be a decimal rate between 0 and 1 (up to 4 decimal places).`,
+    );
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+    throw new Error(
+      `Environment variable ${name} must be between 0 and 1.`,
+    );
+  }
+  return parsed;
+};
+
 const requireSecret = (name: string): string => {
   const value = process.env[name]?.trim();
   if (!value || value.length < 32) {
@@ -160,6 +186,12 @@ const DELIVERY_FREE_SHIPPING_THRESHOLD = parseNonNegativeNumber(
   "DELIVERY_FREE_SHIPPING_THRESHOLD",
 );
 
+const DEFAULT_COMMISSION_RATE = parseRate(
+  process.env.DEFAULT_COMMISSION_RATE,
+  0.1,
+  "DEFAULT_COMMISSION_RATE",
+);
+
 const environment = {
   PORT,
   MONGODB_URI,
@@ -183,6 +215,7 @@ const environment = {
   DELIVERY_BASE_FEE,
   DELIVERY_EXTRA_STORE_FEE,
   DELIVERY_FREE_SHIPPING_THRESHOLD,
+  DEFAULT_COMMISSION_RATE,
 };
 
 export default environment;

@@ -10,6 +10,7 @@ export interface ICreateStore {
     email: string;
     authorizedBrand?: string;
     floor?: string;
+    commissionRate?: number;
 }
 
 export interface IRequestStore {
@@ -22,6 +23,7 @@ export interface IRequestStore {
     email: string;
     authorizedBrand?: string;
     floor?: string;
+    commissionRate?: number;
 }
 
 export interface IResponseStore {
@@ -30,6 +32,7 @@ export interface IResponseStore {
     logo?: string;
     authorizedBrand?:string;
     floor?: string;
+    commissionRate?: number;
     owner:object;
     category?: ObjectId;
     isActive: boolean;

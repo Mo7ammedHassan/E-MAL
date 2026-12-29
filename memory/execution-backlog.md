@@ -401,19 +401,19 @@
 ## Batch 11 — Financial Core: Main/Escrow Wallet, Store Wallets, Ledger & Commissions
 
 ### Tasks
-- [ ] `[FEATURE]` Design & create **Main / Platform Escrow Wallet** (tracks held online customer funds, platform commission revenue, and delivery fee revenue).
-- [ ] `[FEATURE]` Design & create **Store Wallets** (1 per `storeId`): tracks `pendingBalance` (held until delivery/return window) and `availableBalance` (eligible for withdrawal), stored in integer minor units (piasters/cents).
-- [ ] `[FEATURE]` Design & create immutable **Double-Entry Ledger (`WalletTransaction`)**: records `walletId`, `counterpartyWalletId`, `orderId`, `paymentId`, `idempotencyKey` (unique), `type` (`payment_hold`, `store_credit_pending`, `commission_deduct`, `delivery_fee_credit`, `release_to_available`, `refund_debit`, `payout_hold`, `payout_completed`, `cod_liability`, `cod_settlement`), `amount`, `balanceBefore`, `balanceAfter`, `actorId`, `createdAt`.
-- [ ] `[FEATURE]` Add **Commission Rules**: global default `commissionRate` + optional per-store/per-category override; snapshot `commissionRate`, `commissionAmount`, and `netStoreAmount` on each store slice when payment/settlement executes.
-- [ ] `[FEATURE]` Create **`paymentSplits`** records (from `drawio/e-mall.drawio`) linking `Payment` -> each `storeId` with gross amount, commission amount, net payout amount, and status.
-- [ ] `[FEATURE]` Wire atomic wallet/ledger transaction hooks on:
+- [x] `[FEATURE]` Design & create **Main / Platform Escrow Wallet** (tracks held online customer funds, platform commission revenue, and delivery fee revenue).
+- [x] `[FEATURE]` Design & create **Store Wallets** (1 per `storeId`): tracks `pendingBalance` (held until delivery/return window) and `availableBalance` (eligible for withdrawal), stored in integer minor units (piasters/cents).
+- [x] `[FEATURE]` Design & create immutable **Double-Entry Ledger (`WalletTransaction`)**: records `walletId`, `counterpartyWalletId`, `orderId`, `paymentId`, `idempotencyKey` (unique), `type` (`payment_hold`, `store_credit_pending`, `commission_deduct`, `delivery_fee_credit`, `release_to_available`, `refund_debit`, `payout_hold`, `payout_completed`, `cod_liability`, `cod_settlement`), `amount`, `balanceBefore`, `balanceAfter`, `actorId`, `createdAt`.
+- [x] `[FEATURE]` Add **Commission Rules**: global default `commissionRate` + optional per-store/per-category override; snapshot `commissionRate`, `commissionAmount`, and `netStoreAmount` on each store slice when payment/settlement executes.
+- [x] `[FEATURE]` Create **`paymentSplits`** records (from `drawio/e-mall.drawio`) linking `Payment` -> each `storeId` with gross amount, commission amount, net payout amount, and status.
+- [x] `[FEATURE]` Wire atomic wallet/ledger transaction hooks on:
   - Verified online payment succeeded -> credit Main Escrow Wallet + allocate pending split per store (minus commission) + delivery fee to Platform Wallet.
   - Order delivered (or after return window job) -> move store `pendingBalance` -> `availableBalance`.
   - Refund/partial adjustment -> reverse ledger entries atomically (never delete/mutate old entries).
 
 ### Done / Verify
-- [ ] Double-entry invariant holds after every flow: sum of debits === sum of credits.
-- [ ] Replaying the same payment/delivery event with the same `idempotencyKey` does not double-credit wallets.
+- [x] Double-entry invariant holds after every flow: sum of debits === sum of credits.
+- [x] Replaying the same payment/delivery event with the same `idempotencyKey` does not double-credit wallets.
 
 ---
 

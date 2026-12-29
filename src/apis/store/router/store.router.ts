@@ -37,6 +37,11 @@ import {
   updateStoreProductSchema,
 } from "../products/validations/store-product.validation";
 import getStoreByIdHandler from "../controller/get-store-by-id.controller";
+import {
+  getStorePaymentSplitsHandler,
+  getStoreWalletSummaryHandler,
+  getStoreWalletTransactionsHandler,
+} from "../../wallet/controllers/wallet.controller";
 
 const storeRouter = Router();
 
@@ -177,6 +182,31 @@ storeRouter.patch(
   validateParams(storeOrderParamsSchema),
   validate(updateStoreOrderSchema),
   updateMyOrderHandler,
+);
+
+/* Store Wallet & Ledger (read-only) */
+storeRouter.get(
+  "/:storeId/manage/wallet",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN, Role.ACCOUNTING),
+  validateParams(storeIdParamSchema),
+  getStoreWalletSummaryHandler,
+);
+
+storeRouter.get(
+  "/:storeId/manage/wallet/transactions",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN, Role.ACCOUNTING),
+  validateParams(storeIdParamSchema),
+  getStoreWalletTransactionsHandler,
+);
+
+storeRouter.get(
+  "/:storeId/manage/wallet/splits",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN, Role.ACCOUNTING),
+  validateParams(storeIdParamSchema),
+  getStorePaymentSplitsHandler,
 );
 
 export default storeRouter;

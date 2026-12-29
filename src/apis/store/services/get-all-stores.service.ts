@@ -75,7 +75,7 @@ export const getAllStoresAdmin = async (
 
   return {
     stores: stores.map((store) =>
-      mapStoreResponse(store, { includeOwner: true }),
+      mapStoreResponse(store, { includeOwner: true, includeCommission: true }),
     ) as IStoreResponse[],
     ...buildPaginationMeta(total, page, limit),
   };

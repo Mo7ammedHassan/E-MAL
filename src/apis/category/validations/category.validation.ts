@@ -23,6 +23,12 @@ export const createCategorySchema = z.object({
     .refine(isValidObjectIdHex, "Invalid parent category ID")
     .optional()
     .transform((val) => (val ? new mongoose.Types.ObjectId(val) : undefined)),
+
+  commissionRate: z
+    .number()
+    .min(0, "Commission rate cannot be negative")
+    .max(1, "Commission rate cannot exceed 1")
+    .optional(),
 });
 
 export type CreateCategorySchema = z.infer<typeof createCategorySchema>;
@@ -43,6 +49,13 @@ export const updateCategorySchema = z.object({
     .refine(isValidObjectIdHex, "Invalid parent category ID")
     .optional()
     .transform((val) => (val ? new mongoose.Types.ObjectId(val) : undefined)),
+
+  commissionRate: z
+    .number()
+    .min(0, "Commission rate cannot be negative")
+    .max(1, "Commission rate cannot exceed 1")
+    .nullable()
+    .optional(),
 });
 
 export type UpdateCategorySchema = z.infer<typeof updateCategorySchema>;
