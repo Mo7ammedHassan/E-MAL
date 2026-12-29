@@ -1,8 +1,17 @@
+import crypto from "crypto";
 import mongoose from "mongoose";
 import AppError from "../../../utils/app-error";
+import hashWithCrypto from "../../../utils/hash-with-crypto";
+import { toMinorUnits } from "../../../utils/money.util";
 import { mapOrderResponse } from "../../../utils/response-mappers";
 import { Role } from "../../auth/models/user.model";
+import { createNotification } from "../../notifications/services";
+import {
+  NotificationEntityType,
+  NotificationEvent,
+} from "../../notifications/constants/notification.constants";
 import Order, { DeliveryStatus } from "../models/order.model";
+import Payment from "../models/payment.model";
 import { incrementOrderProductsSalesCount } from "../../products-and-variants/services/inventory.service";
 import { releaseOrderSplitsToAvailable } from "../../wallet/services/order-settlement.service";
 import {
@@ -20,12 +29,19 @@ import {
   deriveOrderStatus,
 } from "./recompute-order-status.service";
 
+export const MAX_DELIVERY_OTP_ATTEMPTS = 5;
+export const DELIVERY_OTP_TTL_MS = 24 * 60 * 60 * 1000;
+
 interface UpdateOrderDeliveryStatusInput {
   orderId: mongoose.ObjectId | mongoose.Types.ObjectId | string;
   status: DeliveryStatus;
   actorId?: mongoose.ObjectId | mongoose.Types.ObjectId | string;
   actorRole?: Role;
   riderId?: mongoose.ObjectId | mongoose.Types.ObjectId | string;
+  confirmationCode?: string;
+  codCashReceived?: boolean;
+  proofPhotoUrl?: string;
+  adminOverrideReason?: string;
 }
 
 const allowedTransitions: Record<DeliveryStatus, DeliveryStatus[]> = {
@@ -34,6 +50,25 @@ const allowedTransitions: Record<DeliveryStatus, DeliveryStatus[]> = {
   collecting: ["on_the_way"],
   on_the_way: ["delivered"],
   delivered: [],
+};
+
+const verifyDeliveryOtpTimingSafe = (
+  plainCode: string,
+  expectedHashHex: string,
+): boolean => {
+  const candidateBuf = Buffer.from(hashWithCrypto(plainCode), "hex");
+  const expectedBuf = Buffer.from(expectedHashHex, "hex");
+  return (
+    candidateBuf.length === expectedBuf.length &&
+    crypto.timingSafeEqual(candidateBuf, expectedBuf)
+  );
+};
+
+export const generateDeliveryOtp = () => {
+  const code = String(crypto.randomInt(100000, 1000000));
+  const hash = hashWithCrypto(code);
+  const expiresAt = new Date(Date.now() + DELIVERY_OTP_TTL_MS);
+  return { code, hash, expiresAt };
 };
 
 export const updateOrderDeliveryStatus = async (
@@ -101,7 +136,84 @@ export const updateOrderDeliveryStatus = async (
   }
 
   if (input.status === "delivered") {
+    const hasOverrideInput = Boolean(input.adminOverrideReason?.trim());
+    if (hasOverrideInput && input.actorRole !== Role.ADMIN) {
+      throw new AppError("Only admin can use delivery override", 403);
+    }
+    const isAdminOverride =
+      input.actorRole === Role.ADMIN && hasOverrideInput;
+
+    // Atomically reserve an OTP attempt BEFORE verifying the hash so concurrent
+    // guesses cannot bypass MAX_DELIVERY_OTP_ATTEMPTS (5).
+    if (!isAdminOverride) {
+      if (!input.confirmationCode) {
+        throw new AppError("Delivery confirmation code is required", 400);
+      }
+
+      const preCheck = await Order.findById(oid)
+        .select("orderStatus delivery userId")
+        .lean();
+      if (!preCheck) {
+        throw new AppError("Order not found", 404);
+      }
+      if (input.actorRole && input.actorRole !== Role.ADMIN) {
+        if (
+          !input.actorId ||
+          !preCheck.delivery.riderId ||
+          !idsEqual(preCheck.delivery.riderId, String(input.actorId))
+        ) {
+          throw new AppError("This delivery order is not assigned to you", 403);
+        }
+      }
+      if (preCheck.delivery.status !== "on_the_way") {
+        throw new AppError("Invalid delivery status transition", 409);
+      }
+      const nowPre = new Date();
+      if (
+        !preCheck.delivery.confirmationOtpHash ||
+        !preCheck.delivery.confirmationOtpExpiresAt ||
+        preCheck.delivery.confirmationOtpExpiresAt.getTime() <= nowPre.getTime()
+      ) {
+        throw new AppError(
+          "Delivery confirmation code has expired. Ask customer to regenerate.",
+          409,
+        );
+      }
+
+      const reserved = await Order.findOneAndUpdate(
+        {
+          _id: oid,
+          "delivery.status": "on_the_way",
+          "delivery.confirmationOtpAttempts": {
+            $lt: MAX_DELIVERY_OTP_ATTEMPTS,
+          },
+        } as any,
+        { $inc: { "delivery.confirmationOtpAttempts": 1, __v: 1 } },
+        { returnDocument: "after" },
+      )
+        .select("delivery.confirmationOtpHash")
+        .lean();
+
+      if (!reserved) {
+        throw new AppError(
+          "Maximum confirmation attempts exceeded. Ask customer to regenerate the code.",
+          429,
+        );
+      }
+
+      const codeMatches =
+        Boolean(reserved.delivery.confirmationOtpHash) &&
+        verifyDeliveryOtpTimingSafe(
+          input.confirmationCode,
+          reserved.delivery.confirmationOtpHash!,
+        );
+      if (!codeMatches) {
+        throw new AppError("Invalid delivery confirmation code", 400);
+      }
+    }
+
     let deliveredOrder: InstanceType<typeof Order> | null = null;
+
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {
@@ -138,32 +250,74 @@ export const updateOrderDeliveryStatus = async (
         }
 
         const now = new Date();
+        if (
+          order.payment.method === "cod" &&
+          input.codCashReceived !== true
+        ) {
+          throw new AppError(
+            "COD cash receipt confirmation (codCashReceived: true) is required to complete COD delivery",
+            400,
+          );
+        }
+
         order.delivery.status = "delivered";
         order.delivery.deliveredAt = now;
+        if (!isAdminOverride) {
+          order.delivery.confirmationVerifiedAt = now;
+        }
+        order.delivery.confirmationOtpHash = undefined;
+        order.delivery.confirmationOtpExpiresAt = undefined;
+        if (input.proofPhotoUrl) {
+          order.delivery.proofPhotoUrl = input.proofPhotoUrl.trim();
+        }
         if (order.payment.method === "cod") {
+          order.delivery.codCashConfirmed = true;
           order.payment.status = "paid";
           order.payment.paidAt = now;
           order.payment.codSettlementStatus = "unsettled";
+
+          const existingCodPayment = await Payment.findOne({
+            providerOrderId: `COD-${String(order._id)}`,
+          } as any)
+            .session(session)
+            .lean();
+          if (!existingCodPayment) {
+            const [codPayment] = await Payment.create(
+              [
+                {
+                  orderId: order._id,
+                  userId: order.userId,
+                  method: "cod",
+                  provider: "cod",
+                  providerOrderId: `COD-${String(order._id)}`,
+                  amountMinor: toMinorUnits(order.totals.grandTotal),
+                  currency: "EGP",
+                  status: "paid",
+                  paidAt: now,
+                  phoneNumber: order.buyerSnapshot.phone,
+                  webhookEventIds: [],
+                  rawResponseMeta: { codCashConfirmed: true },
+                },
+              ],
+              { session },
+            );
+            order.payment.paymentRecordId = codPayment._id;
+          }
         }
+
+        const note = isAdminOverride
+          ? `Delivered with admin override (${input.adminOverrideReason!.trim()})`
+          : "Delivery status updated to delivered (proof verified)";
 
         const historyLenBefore = Array.isArray(order.statusHistory)
           ? order.statusHistory.length
           : 0;
-        const nextStatus = applyDerivedOrderStatus(
-          order,
-          input.actorId,
-          "Delivery status updated to delivered",
-        );
+        const nextStatus = applyDerivedOrderStatus(order, input.actorId, note);
         const historyLenAfter = Array.isArray(order.statusHistory)
           ? order.statusHistory.length
           : 0;
         if (historyLenAfter === historyLenBefore) {
-          appendOrderStatusHistory(
-            order,
-            nextStatus,
-            input.actorId,
-            "Delivery status updated to delivered",
-          );
+          appendOrderStatusHistory(order, nextStatus, input.actorId, note);
         }
 
         // Save first so optimisticConcurrency prevents duplicate salesCount increments / wallet releases.
@@ -237,10 +391,16 @@ export const updateOrderDeliveryStatus = async (
   const now = new Date();
   order.delivery.status = input.status;
 
+  let generatedCustomerOtp: string | null = null;
   if (input.status === "collecting") {
     order.delivery.collectedAt = now;
   } else if (input.status === "on_the_way") {
     order.delivery.startedAt = now;
+    const otp = generateDeliveryOtp();
+    order.delivery.confirmationOtpHash = otp.hash;
+    order.delivery.confirmationOtpExpiresAt = otp.expiresAt;
+    order.delivery.confirmationOtpAttempts = 0;
+    generatedCustomerOtp = otp.code;
   }
 
   const historyLenBefore = Array.isArray(order.statusHistory)
@@ -264,5 +424,23 @@ export const updateOrderDeliveryStatus = async (
   }
 
   await order.save();
+
+  // Send OTP ONLY to the customer notification feed — never return it in rider HTTP response.
+  if (generatedCustomerOtp) {
+    await createNotification({
+      recipientId: String(order.userId),
+      title: "Delivery Confirmation Code",
+      message: `Your order ${String(order._id)} is on the way. Share code ${generatedCustomerOtp} with the rider upon receipt.`,
+      type: NotificationEvent.out_for_delivery,
+      entityType: NotificationEntityType.order,
+      entityId: order._id as any,
+    }).catch((err: any) => {
+      console.error(
+        "[DeliveryOTP] Failed notifying customer with confirmation code:",
+        err?.message || err,
+      );
+    });
+  }
+
   return mapOrderResponse(order.toObject());
 };

@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import AppError from "../../../utils/app-error";
 import { toMinorUnits } from "../../../utils/money.util";
 import Order from "../models/order.model";
+import Payment from "../models/payment.model";
 import { getOrderDocument } from "./order-shared.service";
 import {
   appendOrderStatusHistory,
@@ -23,16 +24,37 @@ export const handlePaymentWebhook = async (
   payload: PaymentWebhookInput,
 ): Promise<{ duplicate: boolean }> => {
   let duplicate = false;
+  let resolvedOrderId: string | undefined = payload.orderId;
 
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
       duplicate = false;
+      resolvedOrderId = payload.orderId;
 
-      const order = await getOrderDocument(payload.orderId, session);
+      let paymentDoc = payload.providerOrderId
+        ? await Payment.findOne({
+            providerOrderId: payload.providerOrderId,
+          } as any).session(session)
+        : null;
+
+      if (!resolvedOrderId) {
+        if (!paymentDoc) {
+          throw new AppError("Payment record not found", 404);
+        }
+        resolvedOrderId = String(paymentDoc.orderId);
+      }
+
+      const order = await getOrderDocument(resolvedOrderId, session);
 
       if (order.payment.method !== "online") {
         throw new AppError("Order is not configured for online payment", 400);
+      }
+
+      if (!paymentDoc && order.payment.paymentRecordId) {
+        paymentDoc = await Payment.findById(
+          order.payment.paymentRecordId,
+        ).session(session);
       }
 
       if (!Array.isArray(order.payment.processedWebhookEventIds)) {
@@ -50,6 +72,40 @@ export const handlePaymentWebhook = async (
         throw new AppError("Webhook amount mismatch", 400);
       }
 
+      if (
+        paymentDoc &&
+        paymentDoc.amountMinor !== toMinorUnits(payload.amount)
+      ) {
+        throw new AppError("Webhook amount does not match payment record", 400);
+      }
+
+      const now = new Date();
+      const amountMinor = toMinorUnits(order.totals.grandTotal);
+
+      const ensurePaymentDoc = async () => {
+        if (paymentDoc) return paymentDoc;
+        const [created] = await Payment.create(
+          [
+            {
+              orderId: order._id,
+              userId: order.userId,
+              method: "kashier",
+              provider: payload.providerOrderId ? "kashier" : "sandbox",
+              providerOrderId:
+                payload.providerOrderId || `ORD-${String(order._id)}-WH`,
+              amountMinor,
+              currency: "EGP",
+              status: "pending",
+              webhookEventIds: [],
+              phoneNumber: order.buyerSnapshot.phone,
+            },
+          ],
+          { session },
+        );
+        paymentDoc = created;
+        return created;
+      };
+
       if (payload.event === "payment.succeeded") {
         if (
           order.orderStatus === "cancelled" ||
@@ -64,10 +120,12 @@ export const handlePaymentWebhook = async (
           );
         }
 
+        const activePayment = await ensurePaymentDoc();
         const prepared = await applyCommissionSnapshotsToOrder(order, session);
 
         order.payment.status = "paid";
-        order.payment.paidAt = new Date();
+        order.payment.paidAt = now;
+        order.payment.paymentRecordId = activePayment._id;
         order.payment.processedWebhookEventIds.push(payload.eventId);
         applyDerivedOrderStatus(
           order,
@@ -77,9 +135,20 @@ export const handlePaymentWebhook = async (
 
         // Save order first so optimisticConcurrency blocks concurrent races before wallet writes.
         await order.save({ session });
+
+        activePayment.status = "paid";
+        activePayment.paidAt = now;
+        if (payload.transactionId) {
+          activePayment.transactionId = payload.transactionId;
+        }
+        if (!activePayment.webhookEventIds.includes(payload.eventId)) {
+          activePayment.webhookEventIds.push(payload.eventId);
+        }
+        await activePayment.save({ session });
+
         await postOnlinePaymentSettlement({
           order,
-          paymentId: payload.eventId,
+          paymentId: String(activePayment._id),
           prepared,
           session,
         });
@@ -95,15 +164,60 @@ export const handlePaymentWebhook = async (
           );
         }
 
-        order.payment.status = "failed";
-        order.payment.processedWebhookEventIds.push(payload.eventId);
-        applyDerivedOrderStatus(
-          order,
-          undefined,
-          `Payment failed (${payload.eventId})`,
-        );
-        await order.save({ session });
+        const activePayment = await ensurePaymentDoc();
+
+        // Always mark this specific payment attempt as failed, but never clobber
+        // a newer active retry session on the Order itself.
+        const isCurrentOrderAttempt =
+          !order.payment.paymentRecordId ||
+          String(order.payment.paymentRecordId) === String(activePayment._id);
+
+        if (isCurrentOrderAttempt) {
+          order.payment.status = "failed";
+          order.payment.paymentRecordId = activePayment._id;
+          order.payment.processedWebhookEventIds.push(payload.eventId);
+          applyDerivedOrderStatus(
+            order,
+            undefined,
+            `Payment failed (${payload.eventId})`,
+          );
+          await order.save({ session });
+        } else {
+          order.payment.processedWebhookEventIds.push(payload.eventId);
+          await order.save({ session });
+        }
+
+        activePayment.status = "failed";
+        activePayment.failedAt = now;
+        if (payload.transactionId) {
+          activePayment.transactionId = payload.transactionId;
+        }
+        if (!activePayment.webhookEventIds.includes(payload.eventId)) {
+          activePayment.webhookEventIds.push(payload.eventId);
+        }
+        await activePayment.save({ session });
       } else {
+        // Handle late refund webhooks for already-refunded orders idempotently (200 OK).
+        if (
+          order.orderStatus === "cancelled" &&
+          order.payment.status === "refunded"
+        ) {
+          order.payment.processedWebhookEventIds.push(payload.eventId);
+          await order.save({ session });
+          if (
+            paymentDoc &&
+            !paymentDoc.webhookEventIds.includes(payload.eventId)
+          ) {
+            paymentDoc.webhookEventIds.push(payload.eventId);
+            if (payload.transactionId && !paymentDoc.refundTransactionId) {
+              paymentDoc.refundTransactionId = payload.transactionId;
+            }
+            await paymentDoc.save({ session });
+          }
+          duplicate = true;
+          return;
+        }
+
         if (
           order.orderStatus !== "cancelled" ||
           !["paid", "refund_pending"].includes(order.payment.status)
@@ -114,7 +228,10 @@ export const handlePaymentWebhook = async (
           );
         }
 
+        const activePayment = await ensurePaymentDoc();
+
         order.payment.status = "refunded";
+        order.payment.paymentRecordId = activePayment._id;
         order.payment.processedWebhookEventIds.push(payload.eventId);
         appendOrderStatusHistory(
           order,
@@ -125,17 +242,28 @@ export const handlePaymentWebhook = async (
 
         // Save order first so optimisticConcurrency prevents duplicate reversals.
         await order.save({ session });
+
+        activePayment.status = "refunded";
+        activePayment.refundedAt = now;
+        if (payload.transactionId) {
+          activePayment.refundTransactionId = payload.transactionId;
+        }
+        if (!activePayment.webhookEventIds.includes(payload.eventId)) {
+          activePayment.webhookEventIds.push(payload.eventId);
+        }
+        await activePayment.save({ session });
+
         await reverseOnlineOrderPayment({
           order,
-          paymentId: payload.eventId,
+          paymentId: String(activePayment._id),
           session,
         });
       }
     });
   } catch (err: any) {
     // Handle concurrent duplicate webhook deliveries idempotently as 200 instead of 409.
-    if (err?.name === "VersionError") {
-      const fresh = await Order.findById(payload.orderId)
+    if (err?.name === "VersionError" && resolvedOrderId) {
+      const fresh = await Order.findById(resolvedOrderId)
         .select("payment.processedWebhookEventIds")
         .lean();
       if (fresh?.payment?.processedWebhookEventIds?.includes(payload.eventId)) {

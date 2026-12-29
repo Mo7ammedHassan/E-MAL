@@ -198,6 +198,35 @@ const DELIVERY_MAX_COD_CASH_IN_HAND = parseNonNegativeNumber(
   "DELIVERY_MAX_COD_CASH_IN_HAND",
 );
 
+const rawGatewayMode = (process.env.PAYMENT_GATEWAY_MODE || "sandbox")
+  .trim()
+  .toLowerCase();
+if (rawGatewayMode !== "sandbox" && rawGatewayMode !== "kashier") {
+  throw new Error(
+    "Environment variable PAYMENT_GATEWAY_MODE must be 'sandbox' or 'kashier'.",
+  );
+}
+const PAYMENT_GATEWAY_MODE: "sandbox" | "kashier" = rawGatewayMode;
+
+const KASHIER_MERCHANT_ID = process.env.KASHIER_MERCHANT_ID?.trim() || undefined;
+const KASHIER_API_KEY = process.env.KASHIER_API_KEY?.trim() || undefined;
+const KASHIER_SECRET_KEY = process.env.KASHIER_SECRET_KEY?.trim() || undefined;
+const KASHIER_BASE_URL = (
+  process.env.KASHIER_BASE_URL || "https://test-checkout.kashier.io"
+).replace(/\/+$/, "");
+const KASHIER_API_BASE_URL = (
+  process.env.KASHIER_API_BASE_URL || "https://test-api.kashier.io"
+).replace(/\/+$/, "");
+
+if (
+  PAYMENT_GATEWAY_MODE === "kashier" &&
+  (!KASHIER_MERCHANT_ID || !KASHIER_API_KEY || !KASHIER_SECRET_KEY)
+) {
+  throw new Error(
+    "KASHIER_MERCHANT_ID, KASHIER_API_KEY, and KASHIER_SECRET_KEY are required when PAYMENT_GATEWAY_MODE=kashier.",
+  );
+}
+
 const environment = {
   PORT,
   MONGODB_URI,
@@ -223,6 +252,12 @@ const environment = {
   DELIVERY_FREE_SHIPPING_THRESHOLD,
   DEFAULT_COMMISSION_RATE,
   DELIVERY_MAX_COD_CASH_IN_HAND,
+  PAYMENT_GATEWAY_MODE,
+  KASHIER_MERCHANT_ID,
+  KASHIER_API_KEY,
+  KASHIER_SECRET_KEY,
+  KASHIER_BASE_URL,
+  KASHIER_API_BASE_URL,
 };
 
 export default environment;

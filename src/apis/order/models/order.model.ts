@@ -99,6 +99,7 @@ export interface IOrderPayment {
   codSettlementStatus?: CodSettlementStatus;
   codSettledAt?: Date;
   codSettledBy?: mongoose.Types.ObjectId;
+  paymentRecordId?: mongoose.Types.ObjectId;
 }
 
 export interface IOrderDelivery {
@@ -108,6 +109,12 @@ export interface IOrderDelivery {
   collectedAt?: Date;
   startedAt?: Date;
   deliveredAt?: Date;
+  confirmationOtpHash?: string;
+  confirmationOtpExpiresAt?: Date;
+  confirmationOtpAttempts?: number;
+  confirmationVerifiedAt?: Date;
+  proofPhotoUrl?: string;
+  codCashConfirmed?: boolean;
 }
 
 export interface IOrderTotals {
@@ -333,6 +340,10 @@ const PaymentSchema = new Schema<IOrderPayment>(
       type: Schema.Types.ObjectId,
       ref: "User",
     },
+    paymentRecordId: {
+      type: Schema.Types.ObjectId,
+      ref: "Payment",
+    },
   },
   { _id: false },
 );
@@ -360,6 +371,28 @@ const DeliverySchema = new Schema<IOrderDelivery>(
     },
     deliveredAt: {
       type: Date,
+    },
+    confirmationOtpHash: {
+      type: String,
+    },
+    confirmationOtpExpiresAt: {
+      type: Date,
+    },
+    confirmationOtpAttempts: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    confirmationVerifiedAt: {
+      type: Date,
+    },
+    proofPhotoUrl: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
+    codCashConfirmed: {
+      type: Boolean,
     },
   },
   { _id: false },

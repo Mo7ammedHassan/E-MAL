@@ -439,17 +439,17 @@
 ## Batch 13 — Real Payment Gateway Integration (Kashier / Paymob), `Payment` Collection & Delivery Proof
 
 ### Tasks
-- [ ] `[FEATURE]` Create standalone **`Payment`** collection (per `drawio/e-mall.drawio`): `orderId`, `userId`, `method` (`cod` | `kashir` / `paymob`), `provider`, `providerOrderId`, `transactionId`, `phoneNumber?`, `amount` (minor units), `currency`, `status`, `webhookEventIds[]`, `rawResponseMeta`, `timestamps`.
-- [ ] `[FEATURE]` Integrate selected Egyptian payment gateway SDK/REST API (**Kashier** as in `drawio/e-mall.drawio`, or **Paymob**):
-  - Replace stub `create-payment-intent.service.ts` with real gateway session creation.
-  - Implement real HMAC webhook verification (raw body), idempotent event processing, exact amount/currency validation, and real gateway refund / partial-refund API calls.
-  - Connect webhook success directly to Batch 11 Escrow/Ledger split service.
-- [ ] `[FEATURE]` Add **Delivery Confirmation Proof** (OTP/PIN sent to customer and verified by rider on `PATCH /delivery/orders/:orderId/deliver`, plus optional photo proof / COD cash received checkbox).
+- [x] `[FEATURE]` Create standalone **`Payment`** collection (per `drawio/e-mall.drawio`): `orderId`, `userId`, `method` (`cod` | `kashier`), `provider` (`cod` | `kashier` | `sandbox`), `providerOrderId`, `transactionId`, `refundTransactionId`, `checkoutUrl`, `phoneNumber?`, `amountMinor` (minor units), `currency`, `status`, `webhookEventIds[]`, `rawResponseMeta`, `refundInProgress`, `refundAttemptedAt`, `timestamps`.
+- [x] `[FEATURE]` Integrate Kashier HPP + v3 Refund REST adapter alongside local sandbox adapter (controlled by `PAYMENT_GATEWAY_MODE`):
+  - Replaced stub `create-payment-intent.service.ts` with `Payment` record + gateway session creation.
+  - Added signed `x-kashier-signature` webhook verification directly from `req.rawBody` (strict signed `data.status`, required `signatureKeys`, prototype-key guard, exact status allowlists), idempotent event processing, exact amount/currency validation, and atomic-leased `POST /payments/:orderId/refund`.
+  - Connected webhook success/refund directly to Batch 11 Escrow/Ledger split service.
+- [x] `[FEATURE]` Add **Delivery Confirmation Proof** (6-digit OTP sent ONLY to customer notification feed, atomic pre-reserved 5-attempt lockout, customer regeneration endpoint, admin override reason audit, optional `proofPhotoUrl`, and mandatory `codCashReceived: true` checkbox for COD).
 
 ### Done / Verify
-- [ ] Sandbox payment succeeds end-to-end (checkout -> stores ready -> payment session -> signed webhook -> wallet splits created).
-- [ ] Sandbox refund updates gateway, `Payment`, `Order`, and reversing ledger entries atomically.
-- [ ] Rider cannot mark an order `delivered` without valid confirmation proof.
+- [x] Sandbox payment succeeds end-to-end (checkout -> stores ready -> payment session -> signed webhook -> wallet splits created).
+- [x] Sandbox refund updates gateway, `Payment`, `Order`, and reversing ledger entries atomically.
+- [x] Rider cannot mark an order `delivered` without valid confirmation proof.
 
 ---
 

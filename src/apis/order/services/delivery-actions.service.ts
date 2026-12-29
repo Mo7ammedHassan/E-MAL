@@ -153,11 +153,21 @@ export const deliverDeliveryOrder = async (
   orderId: ObjectId | string,
   actorId: ObjectId | string,
   actorRole: Role,
+  proof?: {
+    confirmationCode?: string;
+    codCashReceived?: boolean;
+    proofPhotoUrl?: string;
+    adminOverrideReason?: string;
+  },
 ) => {
   return updateOrderDeliveryStatus({
     orderId,
     status: "delivered",
     actorId: String(actorId),
     actorRole,
+    confirmationCode: proof?.confirmationCode,
+    codCashReceived: proof?.codCashReceived,
+    proofPhotoUrl: proof?.proofPhotoUrl,
+    adminOverrideReason: proof?.adminOverrideReason,
   });
 };

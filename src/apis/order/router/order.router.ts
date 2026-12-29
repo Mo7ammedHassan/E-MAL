@@ -9,6 +9,7 @@ import { getUserOrderHandler } from "../controllers/get-user-order.controller";
 import { acceptPartialOrderHandler } from "../controllers/accept-partial-order.controller";
 import { cancelOrderHandler } from "../controllers/cancel-order.controller";
 import { createPaymentIntentHandler } from "../controllers/create-payment-intent.controller";
+import { regenerateDeliveryOtpHandler } from "../controllers/regenerate-delivery-otp.controller";
 import {
   createOrderSchema,
   orderIdParamsSchema,
@@ -47,6 +48,12 @@ orderRouter.post(
   "/:orderId/pay",
   validateParams(orderIdParamsSchema),
   createPaymentIntentHandler,
+);
+
+orderRouter.post(
+  "/:orderId/delivery-otp/regenerate",
+  validateParams(orderIdParamsSchema),
+  regenerateDeliveryOtpHandler,
 );
 
 export default orderRouter;

@@ -12,6 +12,7 @@ import { startDeliveryOrderHandler } from "../controllers/start-delivery-order.c
 import { deliverDeliveryOrderHandler } from "../controllers/deliver-delivery-order.controller";
 import {
   assignDeliverySchema,
+  deliverDeliverySchema,
   reassignDeliverySchema,
 } from "../validations/assign-delivery.validation";
 import { orderIdParamsSchema } from "../validations/create-order.validation";
@@ -47,6 +48,7 @@ deliveryRouter.patch(
 deliveryRouter.patch(
   "/orders/:orderId/deliver",
   validateParams(orderIdParamsSchema),
+  validate(deliverDeliverySchema),
   deliverDeliveryOrderHandler,
 );
 

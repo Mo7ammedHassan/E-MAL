@@ -269,6 +269,16 @@ export const mapOrderResponse = (
     next.payment = paymentCopy;
   }
 
+  if (next.delivery && typeof next.delivery === "object") {
+    const deliveryCopy = toPlainObject(next.delivery);
+    deliveryCopy.hasConfirmationCode = Boolean(
+      deliveryCopy.confirmationOtpHash,
+    );
+    delete deliveryCopy.confirmationOtpHash;
+    delete deliveryCopy.confirmationOtpAttempts;
+    next.delivery = deliveryCopy;
+  }
+
   delete next.__v;
 
   return next;

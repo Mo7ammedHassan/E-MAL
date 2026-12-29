@@ -18,6 +18,7 @@ import PaymentSplit from "../apis/wallet/models/payment-split.model";
 import PayoutMethod from "../apis/wallet/models/payout-method.model";
 import PayoutRequest from "../apis/wallet/models/payout-request.model";
 import Order from "../apis/order/models/order.model";
+import Payment from "../apis/order/models/payment.model";
 import { ensureSystemWallets } from "../apis/wallet/services/ledger.service";
 
 const DEFAULT_TEST_PASSWORD = process.env.SEED_PASSWORD || "Test@1234";
@@ -188,6 +189,7 @@ async function seed() {
     PayoutMethod.syncIndexes(),
     PayoutRequest.syncIndexes(),
     Order.syncIndexes(),
+    Payment.syncIndexes(),
   ]);
   await ensureSystemWallets();
 
@@ -197,6 +199,7 @@ async function seed() {
       PaymentSplit.collection.deleteMany({}),
       PayoutRequest.deleteMany({}),
       PayoutMethod.deleteMany({}),
+      Payment.deleteMany({}),
       Wallet.collection.deleteMany({}),
       Product.deleteMany({}),
       Store.deleteMany({}),

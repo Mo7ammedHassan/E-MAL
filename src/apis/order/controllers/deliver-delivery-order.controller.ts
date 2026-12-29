@@ -15,7 +15,12 @@ export const deliverDeliveryOrderHandler: RequestHandler = async (
     const orderId = String(req.params.orderId || "");
     if (!orderId) throw new AppError("Missing orderId", 400);
 
-    const order = await deliverDeliveryOrder(orderId, userId, role as any);
+    const order = await deliverDeliveryOrder(orderId, userId, role as any, {
+      confirmationCode: req.body?.confirmationCode,
+      codCashReceived: req.body?.codCashReceived,
+      proofPhotoUrl: req.body?.proofPhotoUrl,
+      adminOverrideReason: req.body?.adminOverrideReason,
+    });
     res.status(200).json({
       status: "success",
       message: "Order delivered successfully",
