@@ -70,6 +70,12 @@ const normalizeError = (err: any): AppError | any => {
   if (err instanceof AppError) return err;
   if (err instanceof ZodError || err?.name === "ZodError") return handleZodError(err);
   if (err?.name === "CastError") return handleCastErrorDB(err);
+  if (err?.name === "VersionError") {
+    return new AppError(
+      "Order or resource was modified concurrently. Please retry.",
+      409,
+    );
+  }
   if (err?.name === "BSONError" || err?.name === "BSONTypeError") return handleBsonError();
   if (err?.code === 11000) return handleDuplicateFieldsDB(err);
   if (err?.name === "ValidationError") return handleValidationErrorDB(err);

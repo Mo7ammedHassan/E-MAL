@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import { ObjectId } from "mongoose";
 import AppError from "../../../utils/app-error";
+import { mapOrderResponse } from "../../../utils/response-mappers";
 import { getOwnedOrderDocument } from "./order-shared.service";
 import { applyDerivedOrderStatus } from "./recompute-order-status.service";
 
@@ -26,15 +28,15 @@ export const createPaymentIntent = async (
   }
 
   order.payment.status = "pending";
-  applyDerivedOrderStatus(order);
+  applyDerivedOrderStatus(order, String(userId), "Payment intent created");
   await order.save();
 
   return {
-    order: order.toObject(),
+    order: mapOrderResponse(order.toObject()),
     paymentIntent: {
       provider: "stub",
       id: `pi_${order._id}_${Date.now()}`,
-      clientSecret: `pi_secret_${order._id}`,
+      clientSecret: crypto.randomBytes(32).toString("hex"),
       amount: order.totals.grandTotal,
       currency: "EGP",
       status: "requires_confirmation",

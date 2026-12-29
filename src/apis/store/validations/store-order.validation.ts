@@ -1,50 +1,55 @@
 import { z } from "zod";
 
+const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+
 export const updateStoreOrderSchema = z
   .object({
-    status: z.enum(["pending", "preparing", "ready", "rejected"]).optional(),
-    rejectionReason: z.string().trim().optional(),
+    status: z.enum(["preparing", "ready", "rejected"]).optional(),
+    rejectionReason: z.string().trim().min(1).max(500).optional(),
     missingItems: z
       .array(
         z.object({
-          orderItemId: z.string().trim().min(1),
-          reason: z.string().trim().min(1),
+          orderItemId: z
+            .string()
+            .trim()
+            .regex(OBJECT_ID_HEX_REGEX, "Invalid orderItemId"),
+          reason: z.string().trim().min(1).max(300),
         }),
       )
+      .min(1)
       .optional(),
   })
   .superRefine((data, ctx) => {
-    const hasRejectionData =
-      !!data.rejectionReason ||
-      (Array.isArray(data.missingItems) && data.missingItems.length > 0);
+    const hasRejectionDetails =
+      Boolean(data.rejectionReason) ||
+      Boolean(data.missingItems && data.missingItems.length > 0);
+    const inferredStatus =
+      data.status || (hasRejectionDetails ? "rejected" : undefined);
 
-    if (!data.status && !hasRejectionData) {
+    if (!inferredStatus) {
       ctx.addIssue({
         code: "custom",
-        message: "At least one update field is required",
         path: ["status"],
+        message: "Provide status, rejectionReason, or missingItems",
       });
+      return;
     }
 
-    if (
-      data.status === "rejected" &&
-      !data.rejectionReason &&
-      (!data.missingItems || data.missingItems.length === 0)
-    ) {
+    if (inferredStatus === "rejected" && !hasRejectionDetails) {
       ctx.addIssue({
         code: "custom",
+        path: ["rejectionReason"],
         message:
           "rejectionReason or missingItems is required when status is rejected",
-        path: ["rejectionReason"],
       });
     }
 
-    if (data.status && data.status !== "rejected" && hasRejectionData) {
+    if (inferredStatus !== "rejected" && hasRejectionDetails) {
       ctx.addIssue({
         code: "custom",
+        path: ["rejectionReason"],
         message:
-          "rejectionReason and missingItems can only be sent with rejected status or without status to infer rejection",
-        path: ["status"],
+          "rejectionReason and missingItems can only be used when rejecting an order",
       });
     }
   });

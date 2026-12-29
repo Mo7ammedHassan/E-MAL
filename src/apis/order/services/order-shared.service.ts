@@ -1,17 +1,22 @@
 import mongoose from "mongoose";
 import AppError from "../../../utils/app-error";
+import { toObjectId } from "../../../utils/to-object-id.util";
 import Order from "../models/order.model";
 
 export const toOrderObjectId = (
   value: mongoose.ObjectId | mongoose.Types.ObjectId | string,
   fieldName: string,
-) => {
+): mongoose.Types.ObjectId => {
   if (value instanceof mongoose.Types.ObjectId) {
     return value;
   }
 
-  if (typeof value === "string" && mongoose.Types.ObjectId.isValid(value)) {
-    return new mongoose.Types.ObjectId(value);
+  if (typeof value === "string") {
+    return toObjectId(value, fieldName);
+  }
+
+  if (value && typeof value === "object") {
+    return toObjectId(String(value), fieldName);
   }
 
   throw new AppError(`Invalid ${fieldName}`, 400);

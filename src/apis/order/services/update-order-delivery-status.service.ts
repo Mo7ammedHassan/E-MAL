@@ -1,8 +1,15 @@
 import mongoose from "mongoose";
 import AppError from "../../../utils/app-error";
-import { DeliveryStatus } from "../models/order.model";
-import { getOrderDocument, toOrderObjectId } from "./order-shared.service";
+import { mapOrderResponse } from "../../../utils/response-mappers";
+import { Role } from "../../auth/models/user.model";
+import Order, { DeliveryStatus } from "../models/order.model";
 import {
+  getOrderDocument,
+  idsEqual,
+  toOrderObjectId,
+} from "./order-shared.service";
+import {
+  appendOrderStatusHistory,
   applyDerivedOrderStatus,
   deriveOrderStatus,
 } from "./recompute-order-status.service";
@@ -10,6 +17,8 @@ import {
 interface UpdateOrderDeliveryStatusInput {
   orderId: mongoose.ObjectId | mongoose.Types.ObjectId | string;
   status: DeliveryStatus;
+  actorId?: mongoose.ObjectId | mongoose.Types.ObjectId | string;
+  actorRole?: Role;
   riderId?: mongoose.ObjectId | mongoose.Types.ObjectId | string;
 }
 
@@ -24,18 +33,78 @@ const allowedTransitions: Record<DeliveryStatus, DeliveryStatus[]> = {
 export const updateOrderDeliveryStatus = async (
   input: UpdateOrderDeliveryStatusInput,
 ) => {
-  const order = await getOrderDocument(input.orderId);
-  const currentDerivedStatus = deriveOrderStatus(order);
+  const oid = toOrderObjectId(input.orderId, "orderId");
 
-  if (currentDerivedStatus !== "ready_for_delivery" && input.status === "assigned") {
-    throw new AppError("Order is not ready for delivery assignment", 409);
+  // Atomic conditional assignment prevents concurrent dual-rider assignment races.
+  // Increment __v so concurrent optimisticConcurrency saves (e.g. cancelOrder) detect conflict.
+  if (input.status === "assigned") {
+    if (!input.riderId) {
+      throw new AppError("riderId is required when assigning delivery", 400);
+    }
+    const riderObjId = toOrderObjectId(input.riderId, "riderId");
+    const now = new Date();
+
+    const assigned = await Order.findOneAndUpdate(
+      {
+        _id: oid,
+        orderStatus: "ready_for_delivery",
+        "delivery.status": "none",
+      } as any,
+      {
+        $set: {
+          "delivery.status": "assigned",
+          "delivery.riderId": riderObjId,
+          "delivery.assignedAt": now,
+        },
+        $inc: { __v: 1 },
+        $push: {
+          statusHistory: {
+            status: "ready_for_delivery",
+            changedAt: now,
+            actorId: input.actorId
+              ? toOrderObjectId(input.actorId, "actorId")
+              : riderObjId,
+            note: "Delivery rider assigned",
+          },
+        },
+      },
+      { returnDocument: "after" },
+    ).lean();
+
+    if (!assigned) {
+      const existing = await Order.findById(oid)
+        .select("orderStatus delivery.status")
+        .lean();
+      if (!existing) {
+        throw new AppError("Order not found", 404);
+      }
+      if (existing.delivery.status !== "none") {
+        throw new AppError("Order is already assigned for delivery", 409);
+      }
+      throw new AppError("Order is not ready for delivery assignment", 409);
+    }
+
+    return mapOrderResponse(assigned);
   }
 
+  // Single read + actor ownership check for collect/start/deliver.
+  const order = await getOrderDocument(oid);
+
+  if (input.actorRole && input.actorRole !== Role.ADMIN) {
+    if (
+      !input.actorId ||
+      !order.delivery.riderId ||
+      !idsEqual(order.delivery.riderId, String(input.actorId))
+    ) {
+      throw new AppError("This delivery order is not assigned to you", 403);
+    }
+  }
+
+  const currentDerivedStatus = deriveOrderStatus(order);
   if (
     !["ready_for_delivery", "out_for_delivery", "delivered"].includes(
       currentDerivedStatus,
-    ) &&
-    input.status !== "assigned"
+    )
   ) {
     throw new AppError("Order is not in a deliverable state", 409);
   }
@@ -45,19 +114,45 @@ export const updateOrderDeliveryStatus = async (
     throw new AppError("Invalid delivery status transition", 409);
   }
 
-  if (input.status === "assigned") {
-    if (!input.riderId) {
-      throw new AppError("riderId is required when assigning delivery", 400);
-    }
-
-    order.delivery.riderId = toOrderObjectId(input.riderId, "riderId");
-  } else if (!order.delivery.riderId) {
+  if (!order.delivery.riderId) {
     throw new AppError("Delivery rider is not assigned", 409);
   }
 
+  const now = new Date();
   order.delivery.status = input.status;
-  applyDerivedOrderStatus(order);
-  await order.save();
 
-  return order.toObject();
+  if (input.status === "collecting") {
+    order.delivery.collectedAt = now;
+  } else if (input.status === "on_the_way") {
+    order.delivery.startedAt = now;
+  } else if (input.status === "delivered") {
+    order.delivery.deliveredAt = now;
+    if (order.payment.method === "cod") {
+      order.payment.status = "paid";
+      order.payment.paidAt = now;
+    }
+  }
+
+  const historyLenBefore = Array.isArray(order.statusHistory)
+    ? order.statusHistory.length
+    : 0;
+  const nextStatus = applyDerivedOrderStatus(
+    order,
+    input.actorId,
+    `Delivery status updated to ${input.status}`,
+  );
+  const historyLenAfter = Array.isArray(order.statusHistory)
+    ? order.statusHistory.length
+    : 0;
+  if (historyLenAfter === historyLenBefore) {
+    appendOrderStatusHistory(
+      order,
+      nextStatus,
+      input.actorId,
+      `Delivery status updated to ${input.status}`,
+    );
+  }
+
+  await order.save();
+  return mapOrderResponse(order.toObject());
 };

@@ -27,6 +27,13 @@ interface UpdateOrderStoreStatusInput {
   missingItems?: MissingItemInput[];
 }
 
+const ALLOWED_STORE_TRANSITIONS: Record<StoreOrderStatus, StoreOrderStatus[]> = {
+  pending: ["preparing", "ready", "rejected"],
+  preparing: ["ready", "rejected"],
+  ready: [],
+  rejected: [],
+};
+
 export const updateOrderStoreStatus = async (
   input: UpdateOrderStoreStatusInput,
 ) => {
@@ -36,6 +43,26 @@ export const updateOrderStoreStatus = async (
     input.userRole,
   );
   const order = await getOrderDocument(input.orderId);
+
+  if (
+    ["cancelled", "delivered", "out_for_delivery"].includes(order.orderStatus)
+  ) {
+    throw new AppError(
+      `Order cannot be updated by store while status is ${order.orderStatus}`,
+      409,
+    );
+  }
+
+  if (
+    ["assigned", "collecting", "on_the_way", "delivered"].includes(
+      order.delivery.status,
+    )
+  ) {
+    throw new AppError(
+      "Cannot modify store order after delivery assignment",
+      409,
+    );
+  }
 
   const storeSection = order.stores.find((store) =>
     idsEqual(store.storeId, sid),
@@ -56,6 +83,25 @@ export const updateOrderStoreStatus = async (
     throw new AppError("At least one update field is required", 400);
   }
 
+  if (
+    storeSection.status === "ready" &&
+    order.payment.method === "online" &&
+    order.payment.status === "paid"
+  ) {
+    throw new AppError(
+      "Cannot modify a ready store order after online payment is completed",
+      409,
+    );
+  }
+
+  const allowedNext = ALLOWED_STORE_TRANSITIONS[storeSection.status];
+  if (!allowedNext.includes(inferredStatus)) {
+    throw new AppError(
+      `Invalid store order transition from ${storeSection.status} to ${inferredStatus}`,
+      409,
+    );
+  }
+
   if (inferredStatus === "rejected") {
     if (
       !reasonText &&
@@ -67,11 +113,18 @@ export const updateOrderStoreStatus = async (
       );
     }
 
+    const seenOrderItemIds = new Set<string>();
     for (const missingItem of input.missingItems || []) {
       const orderItemId = toOrderObjectId(
         missingItem.orderItemId,
         "orderItemId",
       );
+      const orderItemKey = String(orderItemId);
+      if (seenOrderItemIds.has(orderItemKey)) {
+        continue;
+      }
+      seenOrderItemIds.add(orderItemKey);
+
       const itemExists = storeSection.items.some((item) =>
         idsEqual(item._id, orderItemId),
       );
@@ -114,15 +167,16 @@ export const updateOrderStoreStatus = async (
     storeSection.rejectionReason = undefined;
   }
 
-  applyDerivedOrderStatus(order);
+  applyDerivedOrderStatus(
+    order,
+    input.ownerId as any,
+    `Store updated section to ${inferredStatus}`,
+  );
   await order.save();
 
-  // Send notifications based on the store status update
   if (inferredStatus === "ready") {
-    // Notify about order readiness if all stores are ready
     await notifyOrderEvent(order, ORDER_NOTIFICATION_EVENTS.ORDER_READY);
   } else if (inferredStatus === "rejected") {
-    // Notify customer about missing/rejected items
     await notifyOrderEvent(order, ORDER_NOTIFICATION_EVENTS.MISSING_ITEMS);
   }
 };

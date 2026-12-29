@@ -238,6 +238,14 @@ export const mapOrderResponse = (
     next.stores = next.stores.map(mapOrderStoreEntry);
   }
 
+  if (next.payment && typeof next.payment === "object") {
+    const paymentCopy = toPlainObject(next.payment);
+    delete paymentCopy.processedWebhookEventIds;
+    next.payment = paymentCopy;
+  }
+
+  delete next.__v;
+
   return next;
 };
 
@@ -277,6 +285,11 @@ export const mapStoreOrderResponse = (order: any, storeId: any) => {
   if (Object.prototype.hasOwnProperty.call(next, "delivery")) {
     delete next.delivery;
   }
+
+  // Remove internal history, cancellation timestamp, and concurrency version
+  delete next.statusHistory;
+  delete next.cancelledAt;
+  delete next.__v;
 
   // Ensure stores array contains only the matching store
   if (!targetStoreId) {

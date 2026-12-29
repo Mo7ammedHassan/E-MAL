@@ -109,6 +109,9 @@ const FRONTEND_URL = (
   process.env.FRONTEND_URL || "http://localhost:3000"
 ).replace(/\/+$/, "");
 
+const PAYMENT_WEBHOOK_SECRET =
+  process.env.PAYMENT_WEBHOOK_SECRET?.trim() || undefined;
+
 const environment = {
   PORT,
   MONGODB_URI,
@@ -128,6 +131,7 @@ const environment = {
   BASE_URL,
   FRONTEND_URL,
   TOKEN_HASH_SECRET,
+  PAYMENT_WEBHOOK_SECRET,
 };
 
 export default environment;

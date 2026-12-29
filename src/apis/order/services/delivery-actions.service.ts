@@ -1,50 +1,51 @@
 import { ObjectId } from "mongoose";
 import AppError from "../../../utils/app-error";
+import { mapOrderResponse } from "../../../utils/response-mappers";
 import User, { Role } from "../../auth/models/user.model";
 import { getOrderDocument, idsEqual, toOrderObjectId } from "./order-shared.service";
+import { appendOrderStatusHistory } from "./recompute-order-status.service";
 import { updateOrderDeliveryStatus } from "./update-order-delivery-status.service";
 
-const resolveRiderId = async (
+const ensureActiveFulfillmentRider = async (
+  riderId: ObjectId | string,
+) => {
+  const targetRiderId = toOrderObjectId(riderId, "riderId");
+  const rider = await User.findOne({
+    _id: targetRiderId,
+    role: Role.FULFILLMENT,
+    isActive: true,
+    deletedAt: null,
+  } as any)
+    .select("_id")
+    .lean();
+
+  if (!rider) {
+    throw new AppError("Active fulfillment rider not found", 404);
+  }
+
+  return targetRiderId;
+};
+
+const resolveRiderIdForAssign = async (
   actorId: ObjectId | string,
   actorRole: Role,
   riderId?: ObjectId | string,
 ) => {
-  if (actorRole === Role.ADMIN && riderId) {
-    const targetRiderId = toOrderObjectId(riderId, "riderId");
-    const rider = await User.findOne({
-      _id: targetRiderId,
-      role: Role.FULFILLMENT,
-      isActive: true,
-      deletedAt: null,
-    } as any).select("_id");
-
-    if (!rider) {
-      throw new AppError("Rider not found", 404);
+  if (actorRole === Role.ADMIN) {
+    if (!riderId) {
+      throw new AppError(
+        "riderId is required when admin assigns delivery",
+        400,
+      );
     }
+    return ensureActiveFulfillmentRider(riderId);
+  }
 
-    return targetRiderId;
+  if (riderId && !idsEqual(riderId, String(actorId))) {
+    throw new AppError("Riders can only assign orders to themselves", 403);
   }
 
   return toOrderObjectId(String(actorId), "userId");
-};
-
-const ensureRiderCanAct = async (
-  orderId: ObjectId | string,
-  actorId: ObjectId | string,
-  actorRole: Role,
-) => {
-  const order = await getOrderDocument(orderId);
-
-  if (actorRole !== Role.ADMIN) {
-    if (
-      !order.delivery.riderId ||
-      !idsEqual(order.delivery.riderId, String(actorId))
-    ) {
-      throw new AppError("This delivery order is not assigned to you", 403);
-    }
-  }
-
-  return order;
 };
 
 export const assignDeliveryOrder = async (
@@ -53,7 +54,7 @@ export const assignDeliveryOrder = async (
   actorRole: Role,
   riderId?: ObjectId | string,
 ) => {
-  const resolvedRiderId = await resolveRiderId(
+  const resolvedRiderId = await resolveRiderIdForAssign(
     String(actorId),
     actorRole,
     riderId,
@@ -61,8 +62,61 @@ export const assignDeliveryOrder = async (
   return updateOrderDeliveryStatus({
     orderId,
     status: "assigned",
+    actorId: String(actorId),
+    actorRole,
     riderId: resolvedRiderId,
   });
+};
+
+export const reassignDeliveryOrder = async (
+  orderId: ObjectId | string,
+  adminId: ObjectId | string,
+  riderId: string | null,
+) => {
+  const order = await getOrderDocument(orderId);
+
+  if (["cancelled", "delivered"].includes(order.orderStatus)) {
+    throw new AppError(
+      `Cannot reassign delivery for ${order.orderStatus} order`,
+      409,
+    );
+  }
+
+  if (!["assigned", "collecting"].includes(order.delivery.status)) {
+    throw new AppError(
+      "Only assigned or collecting orders can be reassigned or unassigned",
+      409,
+    );
+  }
+
+  const now = new Date();
+  if (riderId === null) {
+    order.delivery.riderId = undefined;
+    order.delivery.status = "none";
+    order.delivery.assignedAt = undefined;
+    order.delivery.collectedAt = undefined;
+    appendOrderStatusHistory(
+      order,
+      order.orderStatus,
+      String(adminId),
+      "Delivery unassigned by admin",
+    );
+  } else {
+    const targetRiderId = await ensureActiveFulfillmentRider(riderId);
+    order.delivery.riderId = targetRiderId;
+    order.delivery.status = "assigned";
+    order.delivery.assignedAt = now;
+    order.delivery.collectedAt = undefined;
+    appendOrderStatusHistory(
+      order,
+      order.orderStatus,
+      String(adminId),
+      "Delivery reassigned by admin",
+    );
+  }
+
+  await order.save();
+  return mapOrderResponse(order.toObject());
 };
 
 export const collectDeliveryOrder = async (
@@ -70,8 +124,12 @@ export const collectDeliveryOrder = async (
   actorId: ObjectId | string,
   actorRole: Role,
 ) => {
-  await ensureRiderCanAct(orderId, String(actorId), actorRole);
-  return updateOrderDeliveryStatus({ orderId, status: "collecting" });
+  return updateOrderDeliveryStatus({
+    orderId,
+    status: "collecting",
+    actorId: String(actorId),
+    actorRole,
+  });
 };
 
 export const startDeliveryOrder = async (
@@ -79,8 +137,12 @@ export const startDeliveryOrder = async (
   actorId: ObjectId | string,
   actorRole: Role,
 ) => {
-  await ensureRiderCanAct(orderId, String(actorId), actorRole);
-  return updateOrderDeliveryStatus({ orderId, status: "on_the_way" });
+  return updateOrderDeliveryStatus({
+    orderId,
+    status: "on_the_way",
+    actorId: String(actorId),
+    actorRole,
+  });
 };
 
 export const deliverDeliveryOrder = async (
@@ -88,6 +150,10 @@ export const deliverDeliveryOrder = async (
   actorId: ObjectId | string,
   actorRole: Role,
 ) => {
-  await ensureRiderCanAct(orderId, String(actorId), actorRole);
-  return updateOrderDeliveryStatus({ orderId, status: "delivered" });
+  return updateOrderDeliveryStatus({
+    orderId,
+    status: "delivered",
+    actorId: String(actorId),
+    actorRole,
+  });
 };

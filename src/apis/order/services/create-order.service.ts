@@ -5,6 +5,8 @@ import Cart from "../../cart/models/cart.model";
 import { resolveVariantPrice } from "../../products-and-variants/services/resolve-variant-price.util";
 import Store from "../../store/models/store.model";
 import AppError from "../../../utils/app-error";
+import { multiplyCurrency, roundCurrency } from "../../../utils/money.util";
+import { mapOrderResponse } from "../../../utils/response-mappers";
 import Order, { PaymentMethod } from "../models/order.model";
 import {
   buildVariantSnapshot,
@@ -26,147 +28,184 @@ export const createOrder = async (input: CreateOrderInput) => {
   const userId = toOrderObjectId(input.userId, "userId");
   const addressId = toOrderObjectId(input.addressId, "addressId");
 
-  const [user, address, cart] = await Promise.all([
-    User.findOne({ _id: userId, isActive: true, deletedAt: null } as any)
-      .select("name phoneNumber isEmailVerified")
-      .lean(),
-    Address.findOne({ _id: addressId, userId } as any).lean(),
-    Cart.findOne({ userId } as any),
-  ]);
+  let createdOrder: InstanceType<typeof Order> | null = null;
 
-  if (!user) {
-    throw new AppError("User not found", 404);
-  }
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const user = await User.findOne({
+        _id: userId,
+        isActive: true,
+        deletedAt: null,
+      } as any)
+        .select("name phoneNumber isEmailVerified")
+        .session(session)
+        .lean();
 
-  if (!user.isEmailVerified) {
-    throw new AppError(
-      "Please verify your email address before placing an order",
-      403,
-    );
-  }
+      if (!user) {
+        throw new AppError("User not found", 404);
+      }
 
-  if (!address) {
-    throw new AppError("Address not found", 404);
-  }
+      if (!user.isEmailVerified) {
+        throw new AppError(
+          "Please verify your email address before placing an order",
+          403,
+        );
+      }
 
-  if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) {
-    throw new AppError("Cart is empty", 400);
-  }
+      const address = await Address.findOne({ _id: addressId, userId } as any)
+        .session(session)
+        .lean();
+      if (!address) {
+        throw new AppError("Address not found", 404);
+      }
 
-  const productIds = Array.from(
-    new Set(cart.items.map((item: any) => String(item.productId))),
-  ).map((id) => new mongoose.Types.ObjectId(id));
+      // Atomically claim and clear the non-empty cart inside the transaction to
+      // prevent concurrent duplicate checkouts. Any subsequent throw rolls back.
+      const claimedCart = await Cart.findOneAndUpdate(
+        { userId, "items.0": { $exists: true } } as any,
+        { $set: { items: [] } },
+        { returnDocument: "before", session },
+      ).lean();
 
-  const storeIds = Array.from(
-    new Set(cart.items.map((item: any) => String(item.storeId))),
-  ).map((id) => new mongoose.Types.ObjectId(id));
+      if (
+        !claimedCart ||
+        !Array.isArray(claimedCart.items) ||
+        claimedCart.items.length === 0
+      ) {
+        throw new AppError("Cart is empty", 400);
+      }
 
-  const [products, stores] = await Promise.all([
-    Product.find({ _id: { $in: productIds }, isActive: true }).lean(),
-    Store.find({ _id: { $in: storeIds } } as any)
-      .select("name")
-      .lean(),
-  ]);
+      const productIds = Array.from(
+        new Set(claimedCart.items.map((item: any) => String(item.productId))),
+      ).map((id) => new mongoose.Types.ObjectId(id));
 
-  const productMap = new Map(
-    products.map((product: any) => [String(product._id), product]),
-  );
-  const storeMap = new Map(
-    stores.map((store: any) => [String(store._id), store]),
-  );
+      const storeIds = Array.from(
+        new Set(claimedCart.items.map((item: any) => String(item.storeId))),
+      ).map((id) => new mongoose.Types.ObjectId(id));
 
-  const storesById = new Map<string, any>();
+      const products = await Product.find({
+        _id: { $in: productIds },
+        isActive: true,
+      })
+        .session(session)
+        .lean();
 
-  for (const rawItem of cart.items as any[]) {
-    const quantity = Number(rawItem.quantity);
-    if (!Number.isFinite(quantity) || quantity < 1) {
-      throw new AppError("Cart contains an invalid quantity", 400);
-    }
+      const stores = await Store.find({
+        _id: { $in: storeIds },
+        isActive: true,
+        deletedAt: null,
+      } as any)
+        .select("name")
+        .session(session)
+        .lean();
 
-    const product = productMap.get(String(rawItem.productId));
-    if (!product) {
-      throw new AppError("One or more cart products are unavailable", 400);
-    }
+      const productMap = new Map(
+        products.map((product: any) => [String(product._id), product]),
+      );
+      const storeMap = new Map(
+        stores.map((store: any) => [String(store._id), store]),
+      );
 
-    if (!idsEqual(product.storeId, rawItem.storeId)) {
-      throw new AppError("Cart item store mismatch", 400);
-    }
+      const storesById = new Map<string, any>();
 
-    const variant = Array.isArray(product.variants)
-      ? product.variants.find((entry: any) =>
-          idsEqual(entry._id, rawItem.variantId),
-        )
-      : null;
+      for (const rawItem of claimedCart.items as any[]) {
+        const quantity = Number(rawItem.quantity);
+        if (!Number.isInteger(quantity) || quantity < 1) {
+          throw new AppError("Cart contains an invalid quantity", 400);
+        }
 
-    if (!variant) {
-      throw new AppError("One or more cart variants are unavailable", 400);
-    }
+        const product = productMap.get(String(rawItem.productId));
+        if (!product) {
+          throw new AppError("One or more cart products are unavailable", 400);
+        }
 
-    const store = storeMap.get(String(rawItem.storeId));
-    if (!store) {
-      throw new AppError("One or more stores are unavailable", 400);
-    }
+        if (!idsEqual(product.storeId, rawItem.storeId)) {
+          throw new AppError("Cart item store mismatch", 400);
+        }
 
-    const unitPrice = resolveVariantPrice(variant);
-    const key = String(rawItem.storeId);
+        const variant = Array.isArray(product.variants)
+          ? product.variants.find((entry: any) =>
+              idsEqual(entry._id, rawItem.variantId),
+            )
+          : null;
 
-    if (!storesById.has(key)) {
-      storesById.set(key, {
-        storeId: rawItem.storeId,
-        storeNameSnapshot: store.name,
-        status: "pending",
-        items: [],
-        subtotal: 0,
+        if (!variant) {
+          throw new AppError("One or more cart variants are unavailable", 400);
+        }
+
+        const store = storeMap.get(String(rawItem.storeId));
+        if (!store) {
+          throw new AppError("One or more stores are unavailable", 400);
+        }
+
+        const unitPrice = roundCurrency(resolveVariantPrice(variant));
+        const key = String(rawItem.storeId);
+
+        if (!storesById.has(key)) {
+          storesById.set(key, {
+            storeId: rawItem.storeId,
+            storeNameSnapshot: store.name,
+            status: "pending",
+            items: [],
+            subtotal: 0,
+          });
+        }
+
+        storesById.get(key).items.push({
+          productId: rawItem.productId,
+          variantId: rawItem.variantId,
+          productNameSnapshot: product.name,
+          variantSnapshot: buildVariantSnapshot(variant),
+          quantity,
+          unitPrice,
+          totalPrice: multiplyCurrency(unitPrice, quantity),
+        });
+      }
+
+      const order = new Order({
+        userId,
+        buyerSnapshot: {
+          name: user.name,
+          phone: address.phone,
+          address: {
+            street: address.street,
+            city: address.city,
+            distanceMark: address.distanceMark,
+          },
+        },
+        stores: Array.from(storesById.values()),
+        missingItems: [],
+        orderStatus: "pending",
+        payment: {
+          method: input.paymentMethod,
+          status: "pending",
+          processedWebhookEventIds: [],
+        },
+        delivery: {
+          status: "none",
+        },
+        totals: {
+          itemsTotal: 0,
+          deliveryFee: 0,
+          grandTotal: 0,
+        },
+        statusHistory: [],
       });
-    }
 
-    storesById.get(key).items.push({
-      productId: rawItem.productId,
-      variantId: rawItem.variantId,
-      productNameSnapshot: product.name,
-      variantSnapshot: buildVariantSnapshot(variant),
-      quantity,
-      unitPrice,
-      totalPrice: quantity * unitPrice,
+      applyDerivedOrderStatus(order, userId, "Order created");
+      await order.save({ session });
+      createdOrder = order;
     });
+  } finally {
+    await session.endSession();
   }
 
-  const order = new Order({
-    userId,
-    buyerSnapshot: {
-      name: user.name,
-      phone: address.phone,
-      address: {
-        street: address.street,
-        city: address.city,
-        distanceMark: address.distanceMark,
-      },
-    },
-    stores: Array.from(storesById.values()),
-    missingItems: [],
-    orderStatus: "pending",
-    payment: {
-      method: input.paymentMethod,
-      status: "pending",
-    },
-    delivery: {
-      status: "none",
-    },
-    totals: {
-      itemsTotal: 0,
-      deliveryFee: 0,
-      grandTotal: 0,
-    },
-  });
+  if (!createdOrder) {
+    throw new AppError("Failed to create order", 500);
+  }
 
-  applyDerivedOrderStatus(order);
-  await order.save();
+  await notifyOrderEvent(createdOrder, ORDER_NOTIFICATION_EVENTS.ORDER_CREATED);
 
-  cart.items = [];
-  await cart.save();
-
-  // Notify customer and stores about the new order
-  await notifyOrderEvent(order, ORDER_NOTIFICATION_EVENTS.ORDER_CREATED);
-
-  return order.toObject();
+  return mapOrderResponse((createdOrder as InstanceType<typeof Order>).toObject());
 };

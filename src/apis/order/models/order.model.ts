@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { multiplyCurrency, roundCurrency, sumCurrency } from "../../../utils/money.util";
 
 const { Schema } = mongoose;
 
@@ -12,6 +13,7 @@ export const STORE_ORDER_STATUSES = [
 export const ORDER_STATUSES = [
   "pending",
   "waiting_store_acceptance",
+  "preparing",
   "waiting_customer_decision",
   "waiting_payment",
   "ready_for_delivery",
@@ -25,6 +27,7 @@ export const PAYMENT_STATUSES = [
   "pending",
   "paid",
   "failed",
+  "refund_pending",
   "refunded",
 ] as const;
 export const DELIVERY_STATUSES = [
@@ -78,24 +81,36 @@ export interface IMissingOrderItem {
   _id: mongoose.Types.ObjectId;
   storeId: mongoose.Types.ObjectId;
   orderItemId: mongoose.Types.ObjectId;
-  itemId?: mongoose.Types.ObjectId;
   reason: string;
 }
 
 export interface IOrderPayment {
   method: PaymentMethod;
   status: PaymentStatus;
+  paidAt?: Date;
+  processedWebhookEventIds: string[];
 }
 
 export interface IOrderDelivery {
   riderId?: mongoose.Types.ObjectId;
   status: DeliveryStatus;
+  assignedAt?: Date;
+  collectedAt?: Date;
+  startedAt?: Date;
+  deliveredAt?: Date;
 }
 
 export interface IOrderTotals {
   itemsTotal: number;
   deliveryFee: number;
   grandTotal: number;
+}
+
+export interface IOrderStatusHistoryEntry {
+  status: OrderStatus;
+  changedAt: Date;
+  actorId?: mongoose.Types.ObjectId;
+  note?: string;
 }
 
 export interface IOrder {
@@ -108,6 +123,8 @@ export interface IOrder {
   payment: IOrderPayment;
   delivery: IOrderDelivery;
   totals: IOrderTotals;
+  cancelledAt?: Date;
+  statusHistory: IOrderStatusHistoryEntry[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -267,6 +284,13 @@ const PaymentSchema = new Schema<IOrderPayment>(
       required: true,
       default: "pending",
     },
+    paidAt: {
+      type: Date,
+    },
+    processedWebhookEventIds: {
+      type: [String],
+      default: [],
+    },
   },
   { _id: false },
 );
@@ -282,6 +306,18 @@ const DeliverySchema = new Schema<IOrderDelivery>(
       enum: DELIVERY_STATUSES,
       required: true,
       default: "none",
+    },
+    assignedAt: {
+      type: Date,
+    },
+    collectedAt: {
+      type: Date,
+    },
+    startedAt: {
+      type: Date,
+    },
+    deliveredAt: {
+      type: Date,
     },
   },
   { _id: false },
@@ -304,6 +340,30 @@ const TotalsSchema = new Schema<IOrderTotals>(
       type: Number,
       required: true,
       min: 0,
+    },
+  },
+  { _id: false },
+);
+
+const OrderStatusHistorySchema = new Schema<IOrderStatusHistoryEntry>(
+  {
+    status: {
+      type: String,
+      enum: ORDER_STATUSES,
+      required: true,
+    },
+    changedAt: {
+      type: Date,
+      required: true,
+      default: Date.now,
+    },
+    actorId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+    },
+    note: {
+      type: String,
+      trim: true,
     },
   },
   { _id: false },
@@ -352,33 +412,44 @@ const OrderSchema = new Schema<IOrder>(
       type: TotalsSchema,
       required: true,
     },
+    cancelledAt: {
+      type: Date,
+    },
+    statusHistory: {
+      type: [OrderStatusHistorySchema],
+      default: [],
+    },
   },
   {
     timestamps: true,
+    optimisticConcurrency: true,
   },
 );
 
 OrderSchema.pre("validate", function () {
-  let itemsTotal = 0;
+  const storeSubtotals: number[] = [];
 
   if (Array.isArray(this.stores)) {
     this.stores.forEach((store) => {
-      let subtotal = 0;
+      const itemTotals: number[] = [];
 
       if (Array.isArray(store.items)) {
         store.items.forEach((item) => {
-          item.totalPrice = item.quantity * item.unitPrice;
-          subtotal += item.totalPrice;
+          const itemTotal = multiplyCurrency(item.unitPrice, item.quantity);
+          item.unitPrice = roundCurrency(item.unitPrice);
+          item.totalPrice = itemTotal;
+          itemTotals.push(itemTotal);
         });
       }
 
+      const subtotal = sumCurrency(itemTotals);
       store.subtotal = subtotal;
 
       if (store.status !== "rejected") {
         store.rejectionReason = undefined;
       }
 
-      itemsTotal += subtotal;
+      storeSubtotals.push(subtotal);
     });
   }
 
@@ -390,9 +461,12 @@ OrderSchema.pre("validate", function () {
     };
   }
 
-  this.totals.itemsTotal = itemsTotal;
-  this.totals.deliveryFee = this.totals.deliveryFee ?? 0;
-  this.totals.grandTotal = this.totals.itemsTotal + this.totals.deliveryFee;
+  this.totals.itemsTotal = sumCurrency(storeSubtotals);
+  this.totals.deliveryFee = roundCurrency(this.totals.deliveryFee ?? 0);
+  this.totals.grandTotal = sumCurrency([
+    this.totals.itemsTotal,
+    this.totals.deliveryFee,
+  ]);
 });
 
 OrderSchema.index({ userId: 1, createdAt: -1 });

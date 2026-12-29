@@ -36,7 +36,7 @@
 | Batch 4 | Part 1 — Existing Code | Notifications & Socket.IO Fixes | P0 | `[x] Done` |
 | Batch 5 | Part 1 — Existing Code | Store, Products & Categories Fixes | P0 | `[x] Done` |
 | Batch 6 | Part 1 — Existing Code | Cart, Wishlist & Address Fixes | P0 | `[x] Done` |
-| Batch 7 | Part 1 — Existing Code | Order, Delivery & Payment Hardening | P0 | `[ ] Pending` |
+| Batch 7 | Part 1 — Existing Code | Order, Delivery & Payment Hardening | P0 | `[x] Done` |
 | Batch 8 | Part 1 — Existing Code | Database Indexes & List Pagination | P1 | `[ ] Pending` |
 | Batch 9 | Part 2 — Unimplemented | Inventory / Stock Management & `salesCount` Updates | P1 | `[ ] Pending` |
 | Batch 10 | Part 2 — Unimplemented | Mall Identity (`store.floor`) & Delivery Fee Engine | P1 | `[ ] Pending` |
@@ -296,39 +296,39 @@
 ## Batch 7 — Order, Delivery & Payment Hardening
 
 ### Tasks
-- [ ] `[BUG]` Harden checkout (`src/apis/order/services/create-order.service.ts`):
+- [x] `[BUG]` Harden checkout (`src/apis/order/services/create-order.service.ts`):
   - Wrap `order.save()` and `cart.items = []; cart.save()` (`L156-159`) inside a MongoDB transaction and guard against concurrent duplicate checkout (atomic cart claim/clear).
   - Require `Store.isActive: true` when fetching stores (`L59-61`).
   - Require `Number.isInteger(quantity)` in addition to `Number.isFinite` and `>= 1` (`L73-76`).
-- [ ] `[BUG]` Enable `optimisticConcurrency: true` on `OrderSchema` (`src/apis/order/models/order.model.ts:357-360`) and use atomic conditional updates (`findOneAndUpdate`) for concurrent-sensitive operations (rider assignment, store section updates, `accept-partial`, `cancel`, webhook).
-- [ ] `[BUG]` Add lifecycle state guards in `src/apis/order/services/update-order-store-status.service.ts:28-124`:
+- [x] `[BUG]` Enable `optimisticConcurrency: true` on `OrderSchema` (`src/apis/order/models/order.model.ts:357-360`) and use atomic conditional updates (`findOneAndUpdate`) for concurrent-sensitive operations (rider assignment, store section updates, `accept-partial`, `cancel`, webhook).
+- [x] `[BUG]` Add lifecycle state guards in `src/apis/order/services/update-order-store-status.service.ts:28-124`:
   - Block store updates on `cancelled`, `delivered`, `out_for_delivery` orders.
   - Guard against `ready -> rejected` after online payment is `paid` or rider is `assigned`/`collecting`.
   - Enforce valid store section transitions.
-- [ ] `[BUG]` Fix `deriveOrderStatus` in `src/apis/order/services/recompute-order-status.service.ts:7-38`:
+- [x] `[BUG]` Fix `deriveOrderStatus` in `src/apis/order/services/recompute-order-status.service.ts:7-38`:
   - Guard `delivery.status === "assigned"` and `"collecting"` so late rejection or `payment.failed` cannot regress `orderStatus` backward and vanish from `GET /delivery/orders`.
   - Clarify/fix backwards naming (`pending` vs `waiting_store_acceptance` at `L36-37`).
   - Remove dead export `recomputeOrderStatus` (`L51-58`).
   - Fix `IMissingOrderItem.itemId` mismatch (`order.model.ts:75`, `accept-partial-order.service.ts:17` vs `MissingOrderItemSchema` `L238-254`).
-- [ ] `[BUG]` Fix full store rejection in `src/apis/order/services/accept-partial-order.service.ts:16-35`:
+- [x] `[BUG]` Fix full store rejection in `src/apis/order/services/accept-partial-order.service.ts:16-35`:
   - If a store has `status === "rejected"` and no specific `missingItems`, remove **all** of that store's items (drops store section cleanly) instead of resetting it to `pending` with rejected items intact.
   - Call `notifyOrderEvent` when partial acceptance leaves remaining stores ready (`waiting_payment` or `ready_for_delivery`).
-- [ ] `[BUG]` Fix `src/apis/order/services/cancel-order.service.ts:24-30`:
+- [x] `[BUG]` Fix `src/apis/order/services/cancel-order.service.ts:24-30`:
   - Guard cancelling when `delivery.status === "assigned"` (either block or atomically unassign `riderId` and notify the rider).
   - Do not fake `payment.status = "refunded"` in DB without a real refund flow (mark `refund_pending` until Batch 13 gateway refund executes).
-- [ ] `[SEC-CRITICAL]` Lock down `POST /payments/webhook` (`src/apis/order/router/payment.router.ts:8`, `payment-webhook.controller.ts:5-22`, `handle-payment-webhook.service.ts:10-36`, `src/app.ts:27`):
+- [x] `[SEC-CRITICAL]` Lock down `POST /payments/webhook` (`src/apis/order/router/payment.router.ts:8`, `payment-webhook.controller.ts:5-22`, `handle-payment-webhook.service.ts:10-36`, `src/app.ts:27`):
   - Preserve raw request body on webhook route for constant-time HMAC signature verification.
   - Require webhook event ID / idempotency tracking and paid amount/currency validation against `order.totals.grandTotal`.
   - Add strict state-machine guards (block `payment.succeeded` on `cancelled`/`refunded` or before `waiting_payment`; block `payment.failed` on `paid`/`delivered`; require `payment.status === "paid"` before `payment.refunded`).
   - **Stop returning raw `order` PII in HTTP 200** — return minimal `{ status: "ok" }`.
-- [ ] `[SEC-HIGH]` Replace deterministic `clientSecret` (`pi_secret_${order._id}`) in `src/apis/order/services/create-payment-intent.service.ts:37` with `crypto.randomBytes(32).toString("hex")` (until real gateway replaces stub in Batch 13).
-- [ ] `[SEC-MED]`/`[BUG]` Harden delivery flows:
+- [x] `[SEC-HIGH]` Replace deterministic `clientSecret` (`pi_secret_${order._id}`) in `src/apis/order/services/create-payment-intent.service.ts:37` with `crypto.randomBytes(32).toString("hex")` (until real gateway replaces stub in Batch 13).
+- [x] `[SEC-MED]`/`[BUG]` Harden delivery flows:
   - In `src/apis/order/services/delivery-actions.service.ts:7-29` & `assign-delivery.validation.ts:4`: require explicit `riderId` when caller is `ADMIN` and validate target user has `role: Role.FULFILLMENT, isActive: true, deletedAt: null`.
   - Add admin reassign/unassign transition path (`src/apis/order/services/update-order-delivery-status.service.ts:16-22`).
   - Mask customer PII (`name`, `phone`, exact `street`) in `GET /delivery/orders` (`src/apis/order/services/get-delivery-orders.service.ts:14-22`) for unassigned orders until rider is assigned.
   - Mark COD orders `payment.status = "paid"` upon `delivered` (`update-order-delivery-status.service.ts:57-61`).
   - Eliminate redundant double `Order.findById` reads in `collect`/`start`/`deliver` (`delivery-actions.service.ts:67-93`).
-- [ ] `[SEC-MED]`/`[BUG]` Order hygiene & consistency:
+- [x] `[SEC-MED]`/`[BUG]` Order hygiene & consistency:
   - Add 24-hex ObjectId validation via `validateParams` / Zod schemas (`get-user-order.service.ts:10`, `create-order.validation.ts:4`, `assign-delivery.validation.ts:4`, `payment-webhook.validation.ts:4`, routers).
   - Return `mapOrderResponse` consistently from all mutation services instead of raw `order.toObject()` exposing `userId`/`__v`.
   - Mount rate limiters on `/orders`, `/delivery`, and `/payments` (`src/app.ts:40-42`).
@@ -336,12 +336,12 @@
   - Add lifecycle timestamps (`paidAt`, `assignedAt`, `collectedAt`, `deliveredAt`, `cancelledAt`) and optional `statusHistory[]` on `Order`.
 
 ### Done / Verify
-- [ ] `npx tsc --noEmit` exits `0`.
-- [ ] Unsigned `POST /payments/webhook` is rejected (`401`/`403`) and returns no order PII.
-- [ ] Store cannot mutate `delivered`/`cancelled` orders.
-- [ ] Concurrent checkout / dual rider assign / concurrent store updates do not silently lose updates.
-- [ ] Full single-store rejection drops cleanly on `accept-partial`.
-- [ ] Admin `assign` rejects non-`FULFILLMENT` users.
+- [x] `npx tsc --noEmit` exits `0`.
+- [x] Unsigned `POST /payments/webhook` is rejected (`401`/`403`) and returns no order PII.
+- [x] Store cannot mutate `delivered`/`cancelled` orders.
+- [x] Concurrent checkout / dual rider assign / concurrent store updates do not silently lose updates.
+- [x] Full single-store rejection drops cleanly on `accept-partial`.
+- [x] Admin `assign` rejects non-`FULFILLMENT` users.
 
 ---
 

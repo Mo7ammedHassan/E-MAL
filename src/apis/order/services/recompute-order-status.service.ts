@@ -1,8 +1,12 @@
 import mongoose from "mongoose";
-import Order, { IOrder, OrderStatus } from "../models/order.model";
-import { getOrderDocument } from "./order-shared.service";
+import { IOrder, IOrderStatusHistoryEntry, OrderStatus } from "../models/order.model";
 
-type OrderStatusSource = Pick<IOrder, "stores" | "payment" | "delivery" | "orderStatus">;
+type OrderStatusSource = Pick<
+  IOrder,
+  "stores" | "payment" | "delivery" | "orderStatus"
+>;
+
+const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
 
 export const deriveOrderStatus = (order: OrderStatusSource): OrderStatus => {
   if (order.orderStatus === "cancelled") {
@@ -15,6 +19,14 @@ export const deriveOrderStatus = (order: OrderStatusSource): OrderStatus => {
 
   if (order.delivery.status === "on_the_way") {
     return "out_for_delivery";
+  }
+
+  // Prevent backward regression once a rider has been assigned or is collecting.
+  if (
+    order.delivery.status === "assigned" ||
+    order.delivery.status === "collecting"
+  ) {
+    return "ready_for_delivery";
   }
 
   if (order.stores.some((store) => store.status === "rejected")) {
@@ -33,26 +45,62 @@ export const deriveOrderStatus = (order: OrderStatusSource): OrderStatus => {
     return "ready_for_delivery";
   }
 
-  const anyStoreTouched = order.stores.some((store) => store.status !== "pending");
-  return anyStoreTouched ? "waiting_store_acceptance" : "pending";
+  if (order.stores.some((store) => store.status === "pending")) {
+    return "waiting_store_acceptance";
+  }
+
+  return "preparing";
 };
 
-export const applyDerivedOrderStatus = (order: {
-  stores: IOrder["stores"];
-  payment: IOrder["payment"];
-  delivery: IOrder["delivery"];
-  orderStatus: OrderStatus;
-}) => {
+export const appendOrderStatusHistory = (
+  order: { statusHistory?: IOrderStatusHistoryEntry[] },
+  status: OrderStatus,
+  actorId?: mongoose.Types.ObjectId | mongoose.ObjectId | string,
+  note?: string,
+) => {
+  if (!Array.isArray(order.statusHistory)) {
+    order.statusHistory = [];
+  }
+
+  const entry: IOrderStatusHistoryEntry = {
+    status,
+    changedAt: new Date(),
+  };
+
+  if (actorId) {
+    const actorStr = String(actorId);
+    if (OBJECT_ID_HEX_REGEX.test(actorStr)) {
+      entry.actorId = new mongoose.Types.ObjectId(actorStr);
+    }
+  }
+
+  if (note) {
+    entry.note = note;
+  }
+
+  order.statusHistory.push(entry);
+};
+
+export const applyDerivedOrderStatus = (
+  order: {
+    stores: IOrder["stores"];
+    payment: IOrder["payment"];
+    delivery: IOrder["delivery"];
+    orderStatus: OrderStatus;
+    statusHistory?: IOrderStatusHistoryEntry[];
+  },
+  actorId?: mongoose.Types.ObjectId | mongoose.ObjectId | string,
+  note?: string,
+) => {
+  const previousStatus = order.orderStatus;
   const nextStatus = deriveOrderStatus(order);
   order.orderStatus = nextStatus;
-  return nextStatus;
-};
 
-export const recomputeOrderStatus = async (
-  orderId: mongoose.Types.ObjectId | string,
-) => {
-  const order = await getOrderDocument(orderId);
-  applyDerivedOrderStatus(order);
-  await order.save();
-  return order.toObject();
+  const isEmptyHistory =
+    !Array.isArray(order.statusHistory) || order.statusHistory.length === 0;
+  if (isEmptyHistory || nextStatus !== previousStatus) {
+    appendOrderStatusHistory(order, nextStatus, actorId, note);
+  }
+
+  return nextStatus;
 };
