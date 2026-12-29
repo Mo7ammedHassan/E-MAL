@@ -68,6 +68,8 @@ export const loadActiveVariantPricingMap = async (
         salePrice: "$variants.salePrice",
         saleStartAt: "$variants.saleStartAt",
         saleEndAt: "$variants.saleEndAt",
+        stock: "$variants.stock",
+        trackInventory: "$variants.trackInventory",
       },
     },
   ]);

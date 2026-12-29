@@ -65,6 +65,7 @@ export interface IOrderStoreItem {
   quantity: number;
   unitPrice: number;
   totalPrice: number;
+  inventoryDeducted?: boolean;
 }
 
 export interface IOrderStore {
@@ -205,6 +206,10 @@ const OrderStoreItemSchema = new Schema<IOrderStoreItem>(
       type: Number,
       required: true,
       min: 0,
+    },
+    inventoryDeducted: {
+      type: Boolean,
+      default: false,
     },
   },
   { _id: true },

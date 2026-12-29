@@ -24,6 +24,12 @@ const variantShape = {
   salePrice: z.number().min(0).optional(),
   saleStartAt: z.coerce.date().optional(),
   saleEndAt: z.coerce.date().optional(),
+  stock: z
+    .number()
+    .int("Stock must be an integer")
+    .min(0, "Stock cannot be negative")
+    .optional(),
+  trackInventory: z.boolean().optional(),
   imageUrl: z.string().optional(),
   images: z.array(z.string()).optional(),
   isDefault: z.boolean().optional(),

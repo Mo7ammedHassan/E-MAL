@@ -22,6 +22,8 @@ interface IVariant {
   salePrice?: number
   saleStartAt?: Date
   saleEndAt?: Date
+  stock: number
+  trackInventory: boolean
   imageUrl?: string
   images?: string[]
   isDefault: boolean
@@ -38,6 +40,19 @@ const variantSchema = new Schema<IVariant>({
   saleStartAt: Date,
 
   saleEndAt: Date,
+
+  stock: {
+    type: Number,
+    required: true,
+    default: 0,
+    min: 0,
+    validate: {
+      validator: Number.isInteger,
+      message: "Stock must be a non-negative integer",
+    },
+  },
+
+  trackInventory: { type: Boolean, default: true },
 
   imageUrl: String,
 
@@ -107,7 +122,8 @@ const productSchema = new Schema<IProduct>({
   salesCount: { type: Number, default: 0 }
 
 },{
-  timestamps:true
+  timestamps:true,
+  optimisticConcurrency: true
 })
 
 
@@ -127,6 +143,8 @@ productSchema.index({
 productSchema.index({ storeId: 1, isActive: 1, createdAt: -1 })
 
 productSchema.index({ isActive: 1, createdAt: -1 })
+
+productSchema.index({ isActive: 1, salesCount: -1, createdAt: -1 })
 
 productSchema.index({ "variants._id": 1, isActive: 1 })
 

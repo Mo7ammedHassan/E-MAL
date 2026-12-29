@@ -15,6 +15,7 @@ import {
 } from "./order-shared.service";
 import { applyDerivedOrderStatus } from "./recompute-order-status.service";
 import { Product } from "../../products-and-variants/model/products-and-variants.model";
+import { decrementVariantStockOrThrow } from "../../products-and-variants/services/inventory.service";
 import { notifyOrderEvent } from "../../notifications/services/notify-order-event.service";
 import { ORDER_NOTIFICATION_EVENTS } from "../../notifications/constants/order-notification.constants";
 
@@ -33,6 +34,8 @@ export const createOrder = async (input: CreateOrderInput) => {
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {
+      createdOrder = null;
+
       const user = await User.findOne({
         _id: userId,
         isActive: true,
@@ -139,6 +142,19 @@ export const createOrder = async (input: CreateOrderInput) => {
           throw new AppError("One or more stores are unavailable", 400);
         }
 
+        const shouldTrack = variant.trackInventory !== false;
+        if (shouldTrack) {
+          await decrementVariantStockOrThrow(
+            {
+              productId: product._id as mongoose.Types.ObjectId,
+              variantId: variant._id as mongoose.Types.ObjectId,
+              quantity,
+              productName: product.name,
+            },
+            session,
+          );
+        }
+
         const unitPrice = roundCurrency(resolveVariantPrice(variant));
         const key = String(rawItem.storeId);
 
@@ -160,6 +176,7 @@ export const createOrder = async (input: CreateOrderInput) => {
           quantity,
           unitPrice,
           totalPrice: multiplyCurrency(unitPrice, quantity),
+          inventoryDeducted: shouldTrack,
         });
       }
 

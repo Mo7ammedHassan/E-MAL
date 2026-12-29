@@ -118,6 +118,8 @@ async function upsertProduct(input: {
     salePrice?: number;
     saleStartAt?: Date;
     saleEndAt?: Date;
+    stock?: number;
+    trackInventory?: boolean;
     isDefault: boolean;
     attributes: Array<{ name: string; value: string }>;
   }>;
@@ -161,6 +163,7 @@ async function seed() {
     User.syncIndexes(),
     VerifyTokens.syncIndexes(),
     LoginSession.syncIndexes(),
+    Product.syncIndexes(),
   ]);
 
   if (shouldReset) {
@@ -252,6 +255,8 @@ async function seed() {
       {
         sku: "SHN-A55-128",
         price: 16500,
+        stock: 15,
+        trackInventory: true,
         isDefault: true,
         attributes: [
           { name: "التخزين", value: "128GB" },
@@ -261,6 +266,8 @@ async function seed() {
       {
         sku: "SHN-A55-256",
         price: 18200,
+        stock: 10,
+        trackInventory: true,
         isDefault: false,
         attributes: [
           { name: "التخزين", value: "256GB" },
@@ -284,12 +291,16 @@ async function seed() {
         salePrice: 850,
         saleStartAt: now,
         saleEndAt: in30Days,
+        stock: 25,
+        trackInventory: true,
         isDefault: true,
         attributes: [{ name: "اللون", value: "أسود" }],
       },
       {
         sku: "SHN-R50I-WHT",
         price: 950,
+        stock: 20,
+        trackInventory: true,
         isDefault: false,
         attributes: [{ name: "اللون", value: "أبيض" }],
       },
@@ -307,6 +318,8 @@ async function seed() {
       {
         sku: "KHN-TEE-L-WHT",
         price: 420,
+        stock: 30,
+        trackInventory: true,
         isDefault: true,
         attributes: [
           { name: "المقاس", value: "L" },
@@ -316,6 +329,8 @@ async function seed() {
       {
         sku: "KHN-TEE-XL-NVY",
         price: 420,
+        stock: 25,
+        trackInventory: true,
         isDefault: false,
         attributes: [
           { name: "المقاس", value: "XL" },
@@ -336,6 +351,8 @@ async function seed() {
       {
         sku: "KHN-SNK-42-GRY",
         price: 1150,
+        stock: 12,
+        trackInventory: true,
         isDefault: true,
         attributes: [
           { name: "المقاس", value: "42" },
@@ -345,6 +362,8 @@ async function seed() {
       {
         sku: "KHN-SNK-43-BLK",
         price: 1150,
+        stock: 12,
+        trackInventory: true,
         isDefault: false,
         attributes: [
           { name: "المقاس", value: "43" },

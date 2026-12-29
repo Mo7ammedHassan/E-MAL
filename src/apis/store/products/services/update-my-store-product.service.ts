@@ -64,6 +64,7 @@ export const updateMyStoreProduct = async (
       body.variants as any[],
       product.defaultVariantId,
       body.defaultVariantId,
+      product.variants as any[],
     );
 
     const skuList = normalized.variants.map((variant: any) => variant.sku);

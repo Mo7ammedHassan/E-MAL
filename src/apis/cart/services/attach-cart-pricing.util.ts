@@ -21,6 +21,9 @@ export const attachCartPricing = async (cart: any, at: Date = new Date()) => {
       item.unitPrice = null;
       item.totalPrice = 0;
       item.isPriceAvailable = false;
+      item.stock = null;
+      item.trackInventory = null;
+      item.inStock = false;
       continue;
     }
 
@@ -33,10 +36,16 @@ export const attachCartPricing = async (cart: any, at: Date = new Date()) => {
     const quantity = Number.isFinite(quantityRaw) ? quantityRaw : 0;
 
     const totalPrice = Math.max(0, quantity) * unitPrice;
+    const trackInventory = row.trackInventory !== false;
+    const availableStock = Number(row.stock ?? 0);
 
     item.unitPrice = unitPrice;
     item.totalPrice = totalPrice;
     item.isPriceAvailable = true;
+    item.trackInventory = trackInventory;
+    item.stock = trackInventory ? availableStock : null;
+    item.inStock =
+      !trackInventory || (availableStock > 0 && availableStock >= quantity);
     cartTotalPrice += totalPrice;
   }
 

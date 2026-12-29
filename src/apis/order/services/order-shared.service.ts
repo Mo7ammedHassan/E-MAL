@@ -27,9 +27,14 @@ export const idsEqual = (left: unknown, right: unknown) =>
 
 export const getOrderDocument = async (
   orderId: mongoose.ObjectId | mongoose.Types.ObjectId | string,
+  session?: mongoose.ClientSession,
 ) => {
   const oid = toOrderObjectId(orderId, "orderId");
-  const order = await Order.findById(oid);
+  const query = Order.findById(oid);
+  if (session) {
+    query.session(session);
+  }
+  const order = await query;
 
   if (!order) {
     throw new AppError("Order not found", 404);
@@ -65,11 +70,16 @@ export const buildVariantSnapshot = (variant: {
 export const getOwnedOrderDocument = async (
   userId: mongoose.ObjectId | mongoose.Types.ObjectId | string,
   orderId: mongoose.ObjectId | mongoose.Types.ObjectId | string,
+  session?: mongoose.ClientSession,
 ) => {
   const uid = toOrderObjectId(userId, "userId");
   const oid = toOrderObjectId(orderId, "orderId");
 
-  const order = await Order.findOne({ _id: oid, userId: uid } as any);
+  const query = Order.findOne({ _id: oid, userId: uid } as any);
+  if (session) {
+    query.session(session);
+  }
+  const order = await query;
   if (!order) {
     throw new AppError("Order not found", 404);
   }

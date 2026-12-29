@@ -24,14 +24,23 @@ const attachWishListPricing = async (list: any, at: Date = new Date()) => {
       item.originalPrice = null;
       item.isSaleActive = false;
       item.isAvailable = false;
+      item.stock = null;
+      item.trackInventory = null;
+      item.inStock = false;
       continue;
     }
 
     const saleActive = isVariantSaleActive(row, at);
+    const trackInventory = row.trackInventory !== false;
+    const availableStock = Number(row.stock ?? 0);
+
     item.unitPrice = resolveVariantPrice(row, at);
     item.originalPrice = Number(row.price);
     item.isSaleActive = saleActive;
     item.isAvailable = true;
+    item.trackInventory = trackInventory;
+    item.stock = trackInventory ? availableStock : null;
+    item.inStock = !trackInventory || availableStock > 0;
   }
 
   return list;

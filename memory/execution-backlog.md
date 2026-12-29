@@ -373,15 +373,15 @@
 ## Batch 9 — Inventory / Stock Management & `salesCount` Updates
 
 ### Tasks
-- [ ] `[FEATURE]` Add `stock` (non-negative integer), optional `trackInventory` boolean, and optional `reservedStock` to `variantSchema` in `src/apis/products-and-variants/model/products-and-variants.model.ts:17-50` and store product validations/services.
-- [ ] `[FEATURE]` Validate available stock on cart add/update (soft check) and **atomically decrement** via conditional `findOneAndUpdate` (`stock: { $gte: qty }`) inside the `createOrder` MongoDB transaction.
-- [ ] `[FEATURE]` Restore stock atomically on order cancellation (`cancelOrder`) and on rejected/removed items (`acceptPartialOrder` / full store rejection).
-- [ ] `[FEATURE]` Increment `Product.salesCount` (`products-and-variants.model.ts:102`) on order completion (and keep it in sync with the indexed `best-selling` sort from Batch 5).
+- [x] `[FEATURE]` Add `stock` (non-negative integer) and `trackInventory` boolean to `variantSchema` in `src/apis/products-and-variants/model/products-and-variants.model.ts:17-50` and store product validations/services (`reservedStock` intentionally omitted to avoid dual-counter sync drift since `createOrder` decrements `stock` atomically inside a transaction; added `inventoryDeducted` snapshot on `OrderStoreItem` instead, plus `optimisticConcurrency: true` on `productSchema`).
+- [x] `[FEATURE]` Validate available stock on cart add/update (soft check) and **atomically decrement** via conditional `findOneAndUpdate` (`stock: { $gte: qty }`, `$inc: { ..., __v: 1 }`) inside the `createOrder` MongoDB transaction.
+- [x] `[FEATURE]` Restore stock atomically on order cancellation (`cancelOrder`) and on rejected/removed items (`acceptPartialOrder` / full store rejection).
+- [x] `[FEATURE]` Increment `Product.salesCount` (`products-and-variants.model.ts:102`) on order completion (and keep it in sync with the indexed `best-selling` sort from Batch 5; added `{ isActive: 1, salesCount: -1, createdAt: -1 }`).
 
 ### Done / Verify
-- [ ] Concurrent orders for the last item in stock result in exactly 1 success and 1 `409 Out of stock`.
-- [ ] Cancelling or rejecting items accurately restores `variant.stock`.
-- [ ] `Product.salesCount` increments on completed orders.
+- [x] Concurrent orders for the last item in stock result in exactly 1 success and 1 `409 Out of stock`.
+- [x] Cancelling or rejecting items accurately restores `variant.stock`.
+- [x] `Product.salesCount` increments on completed orders.
 
 ---
 

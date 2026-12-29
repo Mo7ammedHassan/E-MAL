@@ -36,7 +36,21 @@ export const addItemToCart = async (params: AddCartItemParams) => {
   }
 
   const uid = toObjectId(String(userId), "userId");
-  const { productId, storeId, vid } = await findActiveVariant(variantId);
+  const { productId, variant, storeId, vid } = await findActiveVariant(variantId);
+
+  const trackInventory = variant.trackInventory !== false;
+  const availableStock = Number(variant.stock ?? 0);
+
+  if (trackInventory && availableStock < quantity) {
+    throw new AppError(
+      `Insufficient stock available. Only ${Math.max(0, availableStock)} left in stock`,
+      409,
+    );
+  }
+
+  const effectiveCap = trackInventory
+    ? Math.min(MAX_CART_ITEM_QUANTITY, availableStock)
+    : MAX_CART_ITEM_QUANTITY;
 
   await ensureCartExists(uid);
 
@@ -48,7 +62,7 @@ export const addItemToCart = async (params: AddCartItemParams) => {
         items: {
           $elemMatch: {
             variantId: vid,
-            quantity: { $lte: MAX_CART_ITEM_QUANTITY - quantity },
+            quantity: { $lte: effectiveCap - quantity },
           },
         },
       } as any,
@@ -82,6 +96,13 @@ export const addItemToCart = async (params: AddCartItemParams) => {
   // Another concurrent request pushed the variant between our checks; retry increment once.
   const retried = await tryIncrement();
   if (retried) return retried;
+
+  if (trackInventory && availableStock < MAX_CART_ITEM_QUANTITY) {
+    throw new AppError(
+      `Insufficient stock available. Only ${Math.max(0, availableStock)} left in stock`,
+      409,
+    );
+  }
 
   throw new AppError(
     `Maximum quantity per item is ${MAX_CART_ITEM_QUANTITY}`,

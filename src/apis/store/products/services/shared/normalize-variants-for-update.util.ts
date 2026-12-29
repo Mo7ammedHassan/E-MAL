@@ -9,14 +9,22 @@ export const normalizeVariantsForUpdate = (
   variants: any[],
   currentDefaultVariantId: any,
   defaultVariantId?: string,
+  existingVariants?: any[],
 ) => {
   if (variants.length === 0) {
     throw new AppError("Product must contain at least one variant", 400);
   }
 
+  const existingById = new Map<string, any>(
+    (existingVariants || []).map((v: any) => [String(v._id), v]),
+  );
+
   const skuSet = new Set<string>();
   const normalized = variants.map((variant) => {
-    const next = normalizeVariant(variant, true);
+    const existing = variant._id
+      ? existingById.get(String(variant._id))
+      : undefined;
+    const next = normalizeVariant(variant, true, existing);
     const skuKey = String(next.sku).toUpperCase();
     if (skuSet.has(skuKey)) {
       throw new AppError(`Duplicate variant sku: ${next.sku}`, 400);
