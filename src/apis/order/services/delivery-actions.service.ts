@@ -5,6 +5,7 @@ import User, { Role } from "../../auth/models/user.model";
 import { getOrderDocument, idsEqual, toOrderObjectId } from "./order-shared.service";
 import { appendOrderStatusHistory } from "./recompute-order-status.service";
 import { updateOrderDeliveryStatus } from "./update-order-delivery-status.service";
+import { assertRiderWithinCodCashCap } from "../../wallet/services/cod-settlement.service";
 
 const ensureActiveFulfillmentRider = async (
   riderId: ObjectId | string,
@@ -103,6 +104,9 @@ export const reassignDeliveryOrder = async (
     );
   } else {
     const targetRiderId = await ensureActiveFulfillmentRider(riderId);
+    if (order.payment.method === "cod") {
+      await assertRiderWithinCodCashCap(targetRiderId);
+    }
     order.delivery.riderId = targetRiderId;
     order.delivery.status = "assigned";
     order.delivery.assignedAt = now;

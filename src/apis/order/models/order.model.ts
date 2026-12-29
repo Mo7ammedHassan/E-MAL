@@ -30,6 +30,7 @@ export const PAYMENT_STATUSES = [
   "refund_pending",
   "refunded",
 ] as const;
+export const COD_SETTLEMENT_STATUSES = ["unsettled", "settled"] as const;
 export const DELIVERY_STATUSES = [
   "none",
   "assigned",
@@ -42,6 +43,7 @@ export type StoreOrderStatus = (typeof STORE_ORDER_STATUSES)[number];
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export type CodSettlementStatus = (typeof COD_SETTLEMENT_STATUSES)[number];
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export interface IBuyerAddressSnapshot {
@@ -94,6 +96,9 @@ export interface IOrderPayment {
   status: PaymentStatus;
   paidAt?: Date;
   processedWebhookEventIds: string[];
+  codSettlementStatus?: CodSettlementStatus;
+  codSettledAt?: Date;
+  codSettledBy?: mongoose.Types.ObjectId;
 }
 
 export interface IOrderDelivery {
@@ -317,6 +322,17 @@ const PaymentSchema = new Schema<IOrderPayment>(
       type: [String],
       default: [],
     },
+    codSettlementStatus: {
+      type: String,
+      enum: COD_SETTLEMENT_STATUSES,
+    },
+    codSettledAt: {
+      type: Date,
+    },
+    codSettledBy: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+    },
   },
   { _id: false },
 );
@@ -501,6 +517,11 @@ OrderSchema.index({ orderStatus: 1, createdAt: -1 });
 OrderSchema.index({ orderStatus: 1, "delivery.status": 1, createdAt: -1 });
 OrderSchema.index({ "delivery.riderId": 1, "delivery.status": 1 });
 OrderSchema.index({ "delivery.riderId": 1, orderStatus: 1, createdAt: -1 });
+OrderSchema.index({
+  "payment.method": 1,
+  "payment.codSettlementStatus": 1,
+  "delivery.riderId": 1,
+});
 
 const Order = mongoose.model<IOrder>("Order", OrderSchema);
 

@@ -192,6 +192,12 @@ const DEFAULT_COMMISSION_RATE = parseRate(
   "DEFAULT_COMMISSION_RATE",
 );
 
+const DELIVERY_MAX_COD_CASH_IN_HAND = parseNonNegativeNumber(
+  process.env.DELIVERY_MAX_COD_CASH_IN_HAND,
+  10000,
+  "DELIVERY_MAX_COD_CASH_IN_HAND",
+);
+
 const environment = {
   PORT,
   MONGODB_URI,
@@ -216,6 +222,7 @@ const environment = {
   DELIVERY_EXTRA_STORE_FEE,
   DELIVERY_FREE_SHIPPING_THRESHOLD,
   DEFAULT_COMMISSION_RATE,
+  DELIVERY_MAX_COD_CASH_IN_HAND,
 };
 
 export default environment;

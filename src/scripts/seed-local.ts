@@ -15,6 +15,9 @@ import { Product } from "../apis/products-and-variants/model/products-and-varian
 import Wallet from "../apis/wallet/models/wallet.model";
 import WalletTransaction from "../apis/wallet/models/wallet-transaction.model";
 import PaymentSplit from "../apis/wallet/models/payment-split.model";
+import PayoutMethod from "../apis/wallet/models/payout-method.model";
+import PayoutRequest from "../apis/wallet/models/payout-request.model";
+import Order from "../apis/order/models/order.model";
 import { ensureSystemWallets } from "../apis/wallet/services/ledger.service";
 
 const DEFAULT_TEST_PASSWORD = process.env.SEED_PASSWORD || "Test@1234";
@@ -50,6 +53,12 @@ const USERS_SEED = [
     email: "rider@emall.eg",
     phoneNumber: "01044445555",
     role: Role.FULFILLMENT,
+  },
+  {
+    name: "نادية فاروق",
+    email: "accounting@emall.eg",
+    phoneNumber: "01055556666",
+    role: Role.ACCOUNTING,
   },
 ];
 
@@ -176,6 +185,9 @@ async function seed() {
     Wallet.syncIndexes(),
     WalletTransaction.syncIndexes(),
     PaymentSplit.syncIndexes(),
+    PayoutMethod.syncIndexes(),
+    PayoutRequest.syncIndexes(),
+    Order.syncIndexes(),
   ]);
   await ensureSystemWallets();
 
@@ -183,6 +195,8 @@ async function seed() {
     await Promise.all([
       WalletTransaction.collection.deleteMany({}),
       PaymentSplit.collection.deleteMany({}),
+      PayoutRequest.deleteMany({}),
+      PayoutMethod.deleteMany({}),
       Wallet.collection.deleteMany({}),
       Product.deleteMany({}),
       Store.deleteMany({}),

@@ -420,19 +420,19 @@
 ## Batch 12 — Store Payout Methods, Accounting Workflow (`Role.ACCOUNTING`) & COD Settlement
 
 ### Tasks
-- [ ] `[FEATURE]` Create **`PayoutMethod`** model & CRUD endpoints under `/store/:storeId/manage/payout-methods` (per `drawio/e-mall.drawio`): `type` (`BANK` | `VODAFONE` | `ETISALAT` | `ORANGE`), `accountName`, `accountReference` (validated & masked in list responses), `isActive`, `isDefault`.
-- [ ] `[FEATURE]` Create **`PayoutRequest`** model & workflow:
+- [x] `[FEATURE]` Create **`PayoutMethod`** model & CRUD endpoints under `/store/:storeId/manage/payout-methods` (per `drawio/e-mall.drawio`): `type` (`BANK` | `VODAFONE` | `ETISALAT` | `ORANGE`), `accountName`, `accountReference` (validated & masked in list responses), `isActive`, `isDefault`.
+- [x] `[FEATURE]` Create **`PayoutRequest`** model & workflow:
   - Store owner requests withdrawal from `availableBalance` (moves amount into `locked`/`payout_hold` via ledger atomically).
   - `Role.ACCOUNTING` (finally wired!) lists pending requests, approves/rejects (with reason, returning funds to `availableBalance` on reject), and marks paid with bank/wallet transfer reference.
-- [ ] `[FEATURE]` Build **COD Rider Cash Settlement** module for `Role.ACCOUNTING`:
+- [x] `[FEATURE]` Build **COD Rider Cash Settlement** module for `Role.ACCOUNTING`:
   - Delivering a COD order records cash-in-hand liability on the `fulfillment` rider's cash account (with optional max cash-in-hand cap blocking new COD assignments).
   - Accounting settles collected cash -> clears rider liability -> credits store wallets (minus commission) and platform delivery fee wallet atomically.
-- [ ] `[FEATURE]` Build **Accounting Dashboard / Reconciliation Reports** (`/accounting/*`, restricted to `Role.ACCOUNTING` & `Role.ADMIN`): platform escrow balance, pending/available store liabilities, commission revenue, unsettled rider COD cash, ledger export.
+- [x] `[FEATURE]` Build **Accounting Dashboard / Reconciliation Reports** (`/accounting/*`, restricted to `Role.ACCOUNTING` & `Role.ADMIN`): platform escrow balance, pending/available store liabilities, commission revenue, unsettled rider COD cash, ledger export.
 
 ### Done / Verify
-- [ ] Store owner cannot withdraw more than `availableBalance` or access another store's payout methods.
-- [ ] Only `Role.ACCOUNTING` / `Role.ADMIN` can approve payouts and settle rider COD cash.
-- [ ] Rejected payout restores `availableBalance` cleanly via reversing ledger entry.
+- [x] Store owner cannot withdraw more than `availableBalance` or access another store's payout methods.
+- [x] Only `Role.ACCOUNTING` / `Role.ADMIN` can approve payouts and settle rider COD cash.
+- [x] Rejected payout restores `availableBalance` cleanly via reversing ledger entry.
 
 ---
 

@@ -25,6 +25,7 @@ import { initSocketServer } from "./socket/socket.server";
 import swaggerDocs from "./config/swagger-docs";
 import userRouter from "./apis/user/router/user.router";
 import walletRouter from "./apis/wallet/router/wallet.router";
+import accountingRouter from "./apis/wallet/router/accounting.router";
 
 const app = express();
 app.set("trust proxy", environment.TRUST_PROXY);
@@ -53,6 +54,7 @@ app.use("/delivery", createAuthLimiter(120), deliveryRouter);
 // High ceiling for payment webhooks from gateway static IPs (signature verification is the primary gate).
 app.use("/payments", createAuthLimiter(300), paymentRouter);
 app.use("/wallets", createAuthLimiter(120), walletRouter);
+app.use("/accounting", createAuthLimiter(120), accountingRouter);
 app.use("/notifications", notificationRouter);
 if (environment.NODE_ENV !== "production") {
   swaggerDocs(app);

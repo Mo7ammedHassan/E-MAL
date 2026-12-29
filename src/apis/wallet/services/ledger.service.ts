@@ -154,6 +154,36 @@ export const getOrCreateStoreWallet = async (
   );
 };
 
+/**
+ * Gets or creates the COD cash-in-hand wallet for a fulfillment rider.
+ * Positive `availableBalance` represents unsettled physical cash collected by the rider.
+ */
+export const getOrCreateRiderCodWallet = async (
+  riderId: mongoose.Types.ObjectId | string,
+  session?: mongoose.ClientSession,
+): Promise<mongoose.HydratedDocument<IWallet>> => {
+  const rid =
+    riderId instanceof mongoose.Types.ObjectId
+      ? riderId
+      : new mongoose.Types.ObjectId(String(riderId));
+  const code = `RIDER_COD_${String(rid)}`;
+
+  return upsertWalletSafe(
+    { code },
+    {
+      code,
+      type: "rider_cod",
+      userId: rid,
+      currency: "EGP",
+      pendingBalance: 0,
+      availableBalance: 0,
+      lockedBalance: 0,
+      allowNegative: false,
+    },
+    session,
+  );
+};
+
 export interface PostDoubleEntryInput {
   idempotencyKey: string;
   type: WalletTransactionType;

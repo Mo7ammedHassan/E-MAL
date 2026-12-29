@@ -42,6 +42,20 @@ import {
   getStoreWalletSummaryHandler,
   getStoreWalletTransactionsHandler,
 } from "../../wallet/controllers/wallet.controller";
+import {
+  createStorePayoutMethodHandler,
+  createStorePayoutRequestHandler,
+  deleteStorePayoutMethodHandler,
+  listStorePayoutMethodsHandler,
+  listStorePayoutRequestsHandler,
+  updateStorePayoutMethodHandler,
+} from "../../wallet/controllers/payout.controller";
+import {
+  createPayoutMethodSchema,
+  createPayoutRequestSchema,
+  payoutMethodParamsSchema,
+  updatePayoutMethodSchema,
+} from "../../wallet/validations/payout.validation";
 
 const storeRouter = Router();
 
@@ -207,6 +221,59 @@ storeRouter.get(
   isAuthorized(Role.OWNER, Role.ADMIN, Role.ACCOUNTING),
   validateParams(storeIdParamSchema),
   getStorePaymentSplitsHandler,
+);
+
+/* Store Payout Methods */
+storeRouter.get(
+  "/:storeId/manage/payout-methods",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN, Role.ACCOUNTING),
+  validateParams(storeIdParamSchema),
+  listStorePayoutMethodsHandler,
+);
+
+storeRouter.post(
+  "/:storeId/manage/payout-methods",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN),
+  validateParams(storeIdParamSchema),
+  validate(createPayoutMethodSchema),
+  createStorePayoutMethodHandler,
+);
+
+storeRouter.patch(
+  "/:storeId/manage/payout-methods/:methodId",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN),
+  validateParams(payoutMethodParamsSchema),
+  validate(updatePayoutMethodSchema),
+  updateStorePayoutMethodHandler,
+);
+
+storeRouter.delete(
+  "/:storeId/manage/payout-methods/:methodId",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN),
+  validateParams(payoutMethodParamsSchema),
+  deleteStorePayoutMethodHandler,
+);
+
+/* Store Payout Requests */
+storeRouter.get(
+  "/:storeId/manage/payouts",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN, Role.ACCOUNTING),
+  validateParams(storeIdParamSchema),
+  listStorePayoutRequestsHandler,
+);
+
+storeRouter.post(
+  "/:storeId/manage/payouts",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN),
+  validateParams(storeIdParamSchema),
+  validate(createPayoutRequestSchema),
+  createStorePayoutRequestHandler,
 );
 
 export default storeRouter;

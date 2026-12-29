@@ -6,6 +6,10 @@ import Order, { DeliveryStatus } from "../models/order.model";
 import { incrementOrderProductsSalesCount } from "../../products-and-variants/services/inventory.service";
 import { releaseOrderSplitsToAvailable } from "../../wallet/services/order-settlement.service";
 import {
+  assertRiderWithinCodCashCap,
+  recordCodOrderDeliveryLiability,
+} from "../../wallet/services/cod-settlement.service";
+import {
   getOrderDocument,
   idsEqual,
   toOrderObjectId,
@@ -45,6 +49,13 @@ export const updateOrderDeliveryStatus = async (
     }
     const riderObjId = toOrderObjectId(input.riderId, "riderId");
     const now = new Date();
+
+    const candidateOrder = await Order.findById(oid)
+      .select("payment.method")
+      .lean();
+    if (candidateOrder?.payment?.method === "cod") {
+      await assertRiderWithinCodCashCap(riderObjId);
+    }
 
     const assigned = await Order.findOneAndUpdate(
       {
@@ -132,6 +143,7 @@ export const updateOrderDeliveryStatus = async (
         if (order.payment.method === "cod") {
           order.payment.status = "paid";
           order.payment.paidAt = now;
+          order.payment.codSettlementStatus = "unsettled";
         }
 
         const historyLenBefore = Array.isArray(order.statusHistory)
@@ -164,6 +176,13 @@ export const updateOrderDeliveryStatus = async (
         ) {
           await releaseOrderSplitsToAvailable({
             orderId: order._id,
+            actorId: input.actorId ? String(input.actorId) : undefined,
+            session,
+          });
+        } else if (order.payment.method === "cod") {
+          await recordCodOrderDeliveryLiability({
+            order,
+            riderId: order.delivery.riderId,
             actorId: input.actorId ? String(input.actorId) : undefined,
             session,
           });
