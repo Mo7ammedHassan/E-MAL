@@ -64,7 +64,3 @@ export function emitNotificationToUser(userId: string, notification: unknown) {
   if (!io) return;
   io.to(userId).emit("notification", notification);
 }
-
-export function getSocketServerInstance() {
-  return io;
-}

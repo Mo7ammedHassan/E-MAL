@@ -5,6 +5,7 @@ import {
 } from "../types/notification.types";
 import { emitNotificationToUser } from "../../../socket/socket.server";
 import { toObjectId } from "../../../utils/to-object-id.util";
+import { mapNotificationResponse } from "../../../utils/response-mappers";
 
 export async function createNotification(
   input: CreateNotificationInput,
@@ -21,7 +22,8 @@ export async function createNotification(
     entityId: entityId as any,
   } as any);
 
-  emitNotificationToUser(String(recipientId), notification);
+  const mapped = mapNotificationResponse(notification);
+  emitNotificationToUser(String(recipientId), mapped);
 
-  return notification as unknown as INotification;
+  return mapped as INotification;
 }

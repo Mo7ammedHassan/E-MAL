@@ -1,25 +1,65 @@
-import mongoose from "mongoose";
 import Order from "../../order/models/order.model";
-import AppError from "../../../utils/app-error";
+import Store from "../../store/models/store.model";
 import { createNotification } from "./index";
 import {
   ORDER_NOTIFICATION_EVENTS,
   ORDER_NOTIFICATION_ENTITY_TYPES,
   OrderNotificationEventType,
 } from "../constants/order-notification.constants";
-import { toObjectId } from "../../../utils/to-object-id.util";
+
+const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+
+const extractStoreIdString = (rawStoreId: any): string | null => {
+  if (!rawStoreId) return null;
+  if (typeof rawStoreId === "object" && rawStoreId._id) {
+    return String(rawStoreId._id);
+  }
+  return String(rawStoreId);
+};
+
+async function resolveStoreOwnerIds(storeIds: unknown[]): Promise<string[]> {
+  const uniqueStoreIds = Array.from(
+    new Set(
+      storeIds
+        .map(extractStoreIdString)
+        .filter((id): id is string => Boolean(id && OBJECT_ID_HEX_REGEX.test(id))),
+    ),
+  );
+
+  if (uniqueStoreIds.length === 0) {
+    return [];
+  }
+
+  const stores = await Store.find({ _id: { $in: uniqueStoreIds } } as any)
+    .select("ownerId")
+    .lean();
+
+  return Array.from(
+    new Set(
+      stores
+        .map((store: any) => (store?.ownerId ? String(store.ownerId) : null))
+        .filter((id): id is string => Boolean(id && OBJECT_ID_HEX_REGEX.test(id))),
+    ),
+  );
+}
+
+async function dispatchNotifications(
+  eventType: OrderNotificationEventType,
+  tasks: Promise<unknown>[],
+): Promise<void> {
+  const results = await Promise.allSettled(tasks);
+  for (const result of results) {
+    if (result.status === "rejected") {
+      console.error(
+        `[NotifyOrderEvent] Failed dispatching notification for ${eventType}:`,
+        result.reason?.message || result.reason,
+      );
+    }
+  }
+}
 
 /**
- * Centralized handler for all order-related notifications
- *
- * This function:
- * - Resolves recipients based on event type
- * - Maps order events to notification types
- * - Calls createNotification() for each recipient
- * - Ensures all business rules are in one place
- *
- * @param order - The order document
- * @param eventType - The notification event type
+ * Centralized handler for all order-related notifications.
  */
 export async function notifyOrderEvent(
   order: InstanceType<typeof Order>,
@@ -44,11 +84,10 @@ export async function notifyOrderEvent(
         break;
 
       default:
-        // Silently ignore unknown event types
         break;
     }
   } catch (error: any) {
-    // Log but don't throw - notification failure shouldn't break order flow
+    // Log but don't throw - notification failure shouldn't break order flow.
     console.error(
       `[NotifyOrderEvent] Failed to notify for event ${eventType}:`,
       error.message,
@@ -57,60 +96,60 @@ export async function notifyOrderEvent(
 }
 
 /**
- * Notify when an order is created
- * Recipients: customer + all involved stores
+ * Notify when an order is created.
+ * Recipients: customer + all involved store owners.
  */
 async function notifyOrderCreated(
   order: InstanceType<typeof Order>,
 ): Promise<void> {
   const orderId = String(order._id);
-  const customerId = order.userId;
-  const storeIds = order.stores.map((store: any) => store.storeId);
+  const customerId = String(order.userId);
+  const storeIds = (order.stores || []).map((store: any) => store.storeId);
+  const ownerIds = await resolveStoreOwnerIds(storeIds);
 
-  // Notify customer
-  await createNotification({
-    recipientId: String(customerId) as any,
-    title: "Order Confirmed",
-    message: `Your order has been created successfully. Order ID: ${orderId}`,
-    type: ORDER_NOTIFICATION_EVENTS.ORDER_CREATED,
-    entityType: ORDER_NOTIFICATION_ENTITY_TYPES.ORDER,
-    entityId: order._id as any,
-  });
-
-  // Notify all involved stores
-  for (const storeId of storeIds) {
-    await createNotification({
-      recipientId: String(storeId) as any,
-      title: "New Order Received",
-      message: `You received a new order. Order ID: ${orderId}`,
+  const tasks: Promise<unknown>[] = [
+    createNotification({
+      recipientId: customerId,
+      title: "Order Confirmed",
+      message: `Your order has been created successfully. Order ID: ${orderId}`,
       type: ORDER_NOTIFICATION_EVENTS.ORDER_CREATED,
       entityType: ORDER_NOTIFICATION_ENTITY_TYPES.ORDER,
       entityId: order._id as any,
-    });
-  }
+    }),
+    ...ownerIds.map((ownerId) =>
+      createNotification({
+        recipientId: ownerId,
+        title: "New Order Received",
+        message: `You received a new order. Order ID: ${orderId}`,
+        type: ORDER_NOTIFICATION_EVENTS.ORDER_CREATED,
+        entityType: ORDER_NOTIFICATION_ENTITY_TYPES.ORDER,
+        entityId: order._id as any,
+      }),
+    ),
+  ];
+
+  await dispatchNotifications(ORDER_NOTIFICATION_EVENTS.ORDER_CREATED, tasks);
 }
 
 /**
- * Notify when an order is ready
- * Recipient: customer only (if all stores are ready)
+ * Notify when an order is ready.
+ * Recipient: customer only (if all stores are ready).
  */
 async function notifyOrderReady(
   order: InstanceType<typeof Order>,
 ): Promise<void> {
-  // Check if all stores are ready
-  const allStoresReady = order.stores.every(
-    (store: any) => store.status === "ready",
-  );
+  const stores = Array.isArray(order.stores) ? order.stores : [];
+  const allStoresReady =
+    stores.length > 0 && stores.every((store: any) => store.status === "ready");
 
   if (!allStoresReady) {
-    // Not all stores are ready yet, skip notification
     return;
   }
 
   const orderId = String(order._id);
 
   await createNotification({
-    recipientId: String(order.userId) as any,
+    recipientId: String(order.userId),
     title: "Order Ready",
     message: `Your order is ready for pickup/delivery. Order ID: ${orderId}`,
     type: ORDER_NOTIFICATION_EVENTS.ORDER_READY,
@@ -120,30 +159,56 @@ async function notifyOrderReady(
 }
 
 /**
- * Notify when order has missing/rejected items
- * Recipient: customer only
+ * Notify when an order has missing items or a full store rejection.
+ * Recipient: customer only.
  */
 async function notifyMissingItems(
   order: InstanceType<typeof Order>,
 ): Promise<void> {
-  // Only notify if there are actually missing items
-  if (!order.missingItems || order.missingItems.length === 0) {
+  const missingItemsCount = Array.isArray(order.missingItems)
+    ? order.missingItems.length
+    : 0;
+  const rejectedStores = (order.stores || []).filter(
+    (store: any) => store.status === "rejected",
+  );
+
+  if (missingItemsCount === 0 && rejectedStores.length === 0) {
     return;
   }
 
   const orderId = String(order._id);
+  const parts: string[] = [];
+  let title = "Items Unavailable";
 
-  // Build a descriptive message about missing items
-  const missingItemsCount = order.missingItems.length;
-  const message =
-    missingItemsCount === 1
-      ? `1 item in your order is unavailable.`
-      : `${missingItemsCount} items in your order are unavailable.`;
+  if (missingItemsCount > 0) {
+    parts.push(
+      missingItemsCount === 1
+        ? "1 item in your order is unavailable."
+        : `${missingItemsCount} items in your order are unavailable.`,
+    );
+  }
+
+  if (rejectedStores.length === 1) {
+    if (missingItemsCount === 0) {
+      title = "Store Rejected Order Items";
+    }
+    const rejectedStore: any = rejectedStores[0];
+    const storeName = rejectedStore.storeNameSnapshot || "A store";
+    const reason = rejectedStore.rejectionReason
+      ? ` (${rejectedStore.rejectionReason})`
+      : "";
+    parts.push(`${storeName} rejected your order${reason}.`);
+  } else if (rejectedStores.length > 1) {
+    if (missingItemsCount === 0) {
+      title = "Store Rejected Order Items";
+    }
+    parts.push(`${rejectedStores.length} stores could not fulfill your order.`);
+  }
 
   await createNotification({
-    recipientId: String(order.userId) as any,
-    title: "Items Unavailable",
-    message: `${message} Order ID: ${orderId}`,
+    recipientId: String(order.userId),
+    title,
+    message: `${parts.join(" ")} Order ID: ${orderId}`,
     type: ORDER_NOTIFICATION_EVENTS.MISSING_ITEMS,
     entityType: ORDER_NOTIFICATION_ENTITY_TYPES.ORDER,
     entityId: order._id as any,
@@ -151,34 +216,36 @@ async function notifyMissingItems(
 }
 
 /**
- * Notify when an order is cancelled
- * Recipient: customer + all involved stores
+ * Notify when an order is cancelled.
+ * Recipients: customer + all involved store owners.
  */
 async function notifyOrderCancelled(
   order: InstanceType<typeof Order>,
 ): Promise<void> {
   const orderId = String(order._id);
-  const storeIds = order.stores.map((store: any) => store.storeId);
+  const storeIds = (order.stores || []).map((store: any) => store.storeId);
+  const ownerIds = await resolveStoreOwnerIds(storeIds);
 
-  // Notify customer
-  await createNotification({
-    recipientId: String(order.userId) as any,
-    title: "Order Cancelled",
-    message: `Your order has been cancelled. Order ID: ${orderId}`,
-    type: ORDER_NOTIFICATION_EVENTS.ORDER_CANCELLED,
-    entityType: ORDER_NOTIFICATION_ENTITY_TYPES.ORDER,
-    entityId: order._id as any,
-  });
-
-  // Notify all involved stores
-  for (const storeId of storeIds) {
-    await createNotification({
-      recipientId: String(storeId) as any,
+  const tasks: Promise<unknown>[] = [
+    createNotification({
+      recipientId: String(order.userId),
       title: "Order Cancelled",
-      message: `An order has been cancelled. Order ID: ${orderId}`,
+      message: `Your order has been cancelled. Order ID: ${orderId}`,
       type: ORDER_NOTIFICATION_EVENTS.ORDER_CANCELLED,
       entityType: ORDER_NOTIFICATION_ENTITY_TYPES.ORDER,
       entityId: order._id as any,
-    });
-  }
+    }),
+    ...ownerIds.map((ownerId) =>
+      createNotification({
+        recipientId: ownerId,
+        title: "Order Cancelled",
+        message: `An order has been cancelled. Order ID: ${orderId}`,
+        type: ORDER_NOTIFICATION_EVENTS.ORDER_CANCELLED,
+        entityType: ORDER_NOTIFICATION_ENTITY_TYPES.ORDER,
+        entityId: order._id as any,
+      }),
+    ),
+  ];
+
+  await dispatchNotifications(ORDER_NOTIFICATION_EVENTS.ORDER_CANCELLED, tasks);
 }

@@ -1,5 +1,7 @@
 import { NextFunction, Request, Response, RequestHandler } from "express";
 import AppError from "../../../utils/app-error";
+import { mapNotificationResponse } from "../../../utils/response-mappers";
+import { getNotificationsQuerySchema } from "../validations/notification.validation";
 import { getUnreadNotifications } from "../services";
 
 export const getUnreadNotificationsHandler: RequestHandler = async (
@@ -11,8 +13,21 @@ export const getUnreadNotificationsHandler: RequestHandler = async (
     const userId = req.user?.id;
     if (!userId) throw new AppError("Unauthorized", 401);
 
-    const notifications = await getUnreadNotifications(String(userId));
-    res.status(200).json({ status: "success", data: { notifications } });
+    const { page, limit } = getNotificationsQuerySchema.parse(req.query);
+    const notifications = await getUnreadNotifications(
+      String(userId),
+      page,
+      limit,
+    );
+
+    res.status(200).json({
+      status: "success",
+      data: {
+        notifications: notifications.map(mapNotificationResponse),
+        page,
+        limit,
+      },
+    });
   } catch (err) {
     next(err);
   }

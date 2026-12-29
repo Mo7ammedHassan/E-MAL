@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response, RequestHandler } from "express";
 import AppError from "../../../utils/app-error";
+import { mapNotificationResponse } from "../../../utils/response-mappers";
 import { getNotificationsQuerySchema } from "../validations/notification.validation";
 import { getNotifications } from "../services";
 
@@ -18,7 +19,7 @@ export const getNotificationsHandler: RequestHandler = async (
     res.status(200).json({
       status: "success",
       data: {
-        notifications,
+        notifications: notifications.map(mapNotificationResponse),
         page,
         limit,
       },

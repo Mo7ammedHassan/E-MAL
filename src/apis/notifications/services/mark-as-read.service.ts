@@ -10,17 +10,26 @@ export async function markAsRead(
   const recipientId = toObjectId(userId, "user id");
   const id = toObjectId(notificationId, "notification id");
 
-  const notification = (await Notification.findOneAndUpdate(
-    { _id: id, recipientId } as any,
-    { isRead: true, readAt: new Date() },
-    { new: true },
+  // Only set readAt on the unread -> read transition so existing readAt is preserved.
+  const updated = (await Notification.findOneAndUpdate(
+    { _id: id, recipientId, isRead: false } as any,
+    { $set: { isRead: true, readAt: new Date() } },
+    { returnDocument: "after" },
   )
     .lean()
     .exec()) as INotification | null;
 
-  if (!notification) {
+  if (updated) {
+    return updated;
+  }
+
+  const existing = (await Notification.findOne({ _id: id, recipientId } as any)
+    .lean()
+    .exec()) as INotification | null;
+
+  if (!existing) {
     throw new AppError("Notification not found", 404);
   }
 
-  return notification;
+  return existing;
 }

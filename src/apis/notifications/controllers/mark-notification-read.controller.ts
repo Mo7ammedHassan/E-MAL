@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response, RequestHandler } from "express";
 import AppError from "../../../utils/app-error";
+import { mapNotificationResponse } from "../../../utils/response-mappers";
 import { markAsRead } from "../services";
 
 export const markNotificationReadHandler: RequestHandler = async (
@@ -12,11 +13,15 @@ export const markNotificationReadHandler: RequestHandler = async (
     if (!userId) throw new AppError("Unauthorized", 401);
 
     const notificationId = String(req.params.id);
-    await markAsRead(String(userId), notificationId);
+    const notification = await markAsRead(String(userId), notificationId);
 
-    res
-      .status(200)
-      .json({ status: "success", message: "Notification marked as read" });
+    res.status(200).json({
+      status: "success",
+      message: "Notification marked as read",
+      data: {
+        notification: mapNotificationResponse(notification),
+      },
+    });
   } catch (err) {
     next(err);
   }

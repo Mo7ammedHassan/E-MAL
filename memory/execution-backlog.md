@@ -33,7 +33,7 @@
 | Batch 1 | Part 1 — Existing Code | Repo Hygiene, Build Config, Swagger Scrub & Git Baseline | P0 | `[x] Done` |
 | Batch 2 | Part 1 — Existing Code | Core Express 5 Middleware, Error Handling, CORS, Slugs & Response Mappers | P0 | `[x] Done` |
 | Batch 3 | Part 1 — Existing Code | Auth, Sessions, Passwords & Account Security | P0 | `[x] Done` |
-| Batch 4 | Part 1 — Existing Code | Notifications & Socket.IO Fixes | P0 | `[ ] Pending` |
+| Batch 4 | Part 1 — Existing Code | Notifications & Socket.IO Fixes | P0 | `[x] Done` |
 | Batch 5 | Part 1 — Existing Code | Store, Products & Categories Fixes | P0 | `[ ] Pending` |
 | Batch 6 | Part 1 — Existing Code | Cart, Wishlist & Address Fixes | P0 | `[ ] Pending` |
 | Batch 7 | Part 1 — Existing Code | Order, Delivery & Payment Hardening | P0 | `[ ] Pending` |
@@ -195,19 +195,19 @@
 ## Batch 4 — Notifications & Socket.IO Fixes
 
 ### Tasks
-- [ ] `[BUG]` Fix store-owner notification recipient in `src/apis/notifications/services/notify-order-event.service.ts:79-88,172-182`: resolve each `Store.ownerId` (`User._id`) instead of passing `recipientId: String(storeId)`.
-- [ ] `[PERF]` Dispatch multi-store notifications in parallel (`Promise.allSettled`) instead of sequential `await` inside a `for` loop in `notify-order-event.service.ts`.
-- [ ] `[BUG]` Fix full-store rejection notification gap in `notify-order-event.service.ts:126-130`: `notifyMissingItems` currently returns early when `order.missingItems.length === 0`, silencing full rejections sent with only `rejectionReason`.
-- [ ] `[BUG]` Fix double-nested `count` in `GET /notifications/unread-count` (`src/apis/notifications/controllers/get-unread-count.controller.ts:14-15` & `get-unread-count.service.ts:12`) -> return `{ status: "success", data: { count: N } }`.
-- [ ] `[SEC-MED]` Cap max `limit` (e.g., `.max(100)`) in `src/apis/notifications/validations/notification.validation.ts:15-21` and add limit/pagination to `src/apis/notifications/services/get-unread-notifications.service.ts:9-12`.
-- [ ] `[BUG]` Preserve existing `readAt` if already read in `src/apis/notifications/services/mark-as-read.service.ts:14-18` and return the updated notification in `src/apis/notifications/controllers/mark-notification-read.controller.ts:15`.
-- [ ] `[HYGIENE]` Clean/align unused notification artifacts: `NotificationEventDefinitions` (`notification.constants.ts:34-94`), unused `STORE_PREPARING`/`STORE_READY`/`STORE_REJECTED`/`STORE_ORDER` (`order-notification.constants.ts:10-12,23`), unused `mongoose`/`AppError` imports (`notify-order-event.service.ts:1,3,10`), and unused `getSocketServerInstance` (`src/socket/socket.server.ts:55`).
+- [x] `[BUG]` Fix store-owner notification recipient in `src/apis/notifications/services/notify-order-event.service.ts:79-88,172-182`: resolve each `Store.ownerId` (`User._id`) instead of passing `recipientId: String(storeId)`.
+- [x] `[PERF]` Dispatch multi-store notifications in parallel (`Promise.allSettled`) instead of sequential `await` inside a `for` loop in `notify-order-event.service.ts`.
+- [x] `[BUG]` Fix full-store rejection notification gap in `notify-order-event.service.ts:126-130`: `notifyMissingItems` currently returns early when `order.missingItems.length === 0`, silencing full rejections sent with only `rejectionReason`.
+- [x] `[BUG]` Fix double-nested `count` in `GET /notifications/unread-count` (`src/apis/notifications/controllers/get-unread-count.controller.ts:14-15` & `get-unread-count.service.ts:12`) -> return `{ status: "success", data: { count: N } }`.
+- [x] `[SEC-MED]` Cap max `limit` (e.g., `.max(100)`) in `src/apis/notifications/validations/notification.validation.ts:15-21` and add limit/pagination to `src/apis/notifications/services/get-unread-notifications.service.ts:9-12`.
+- [x] `[BUG]` Preserve existing `readAt` if already read in `src/apis/notifications/services/mark-as-read.service.ts:14-18` and return the updated notification in `src/apis/notifications/controllers/mark-notification-read.controller.ts:15`.
+- [x] `[HYGIENE]` Clean/align unused notification artifacts: `NotificationEventDefinitions` (`notification.constants.ts:34-94`), unused `STORE_PREPARING`/`STORE_READY`/`STORE_REJECTED`/`STORE_ORDER` (`order-notification.constants.ts:10-12,23`), unused `mongoose`/`AppError` imports (`notify-order-event.service.ts:1,3,10`), and unused `getSocketServerInstance` (`src/socket/socket.server.ts:55`).
 
 ### Done / Verify
-- [ ] `npx tsc --noEmit` exits `0`.
-- [ ] Creating/cancelling an order persists notification with `recipientId === store.ownerId` and delivers via Socket.IO room for the owner.
-- [ ] `GET /notifications/unread-count` returns `{ status: "success", data: { count: <number> } }`.
-- [ ] Store full rejection (without `missingItems`) sends a notification to the customer.
+- [x] `npx tsc --noEmit` exits `0`.
+- [x] Creating/cancelling an order persists notification with `recipientId === store.ownerId` and delivers via Socket.IO room for the owner.
+- [x] `GET /notifications/unread-count` returns `{ status: "success", data: { count: <number> } }`.
+- [x] Store full rejection (without `missingItems`) sends a notification to the customer.
 
 ---
 
