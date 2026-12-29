@@ -52,6 +52,20 @@ export const cancelOrder = async (
         throw new AppError("Order can no longer be cancelled", 409);
       }
 
+      if (
+        order.stores.some(
+          (store) =>
+            store.storeFulfillmentStatus === "picked_up" ||
+            store.storeFulfillmentStatus === "delivered" ||
+            Boolean(store.handedOverAt),
+        )
+      ) {
+        throw new AppError(
+          "Order can no longer be cancelled after store pickup",
+          409,
+        );
+      }
+
       // If a rider was assigned but hasn't started collecting yet, unassign atomically on save.
       if (order.delivery.status === "assigned" && order.delivery.riderId) {
         unassignedRiderId = String(order.delivery.riderId);

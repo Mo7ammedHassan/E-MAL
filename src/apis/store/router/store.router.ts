@@ -5,7 +5,10 @@ import { listAllStores } from "../controller/get-all-stores.controller";
 import { listStoresByCategory } from "../controller/get-stores-by-category.controller";
 import { getMyStoreByOwnerHandler } from "../controller/get-my-store-by-owner.controller";
 import { updateMyStoreHandler } from "../controller/update-store.controller";
-import { getMyOrdersHandler } from "../controller/get-my-orders.controller";
+import {
+  getMyOrdersCountsHandler,
+  getMyOrdersHandler,
+} from "../controller/get-my-orders.controller";
 import { getMyOrderHandler } from "../controller/get-my-order.controller";
 import { updateMyOrderHandler } from "../controller/update-my-order.controller";
 import { hardDeleteStoreHandler } from "../controller/delete-store.controller";
@@ -179,6 +182,15 @@ storeRouter.get(
   isAuthorized(Role.OWNER, Role.ADMIN),
   validateParams(storeIdParamSchema),
   getMyOrdersHandler,
+);
+
+// MUST be mounted before /:storeId/manage/orders/:orderId so "counts" isn't validated as ObjectId.
+storeRouter.get(
+  "/:storeId/manage/orders/counts",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN),
+  validateParams(storeIdParamSchema),
+  getMyOrdersCountsHandler,
 );
 
 storeRouter.get(

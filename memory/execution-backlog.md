@@ -496,24 +496,24 @@
 > - **Store completion != customer delivery**: a store's operational responsibility ends when the mall rider collects/picks up the store's bag (with a clear distinction between `ready` on counter vs `picked_up` vs `delivered`).
 
 ### Tasks
-- [ ] `[FEATURE]` Add store-scoped operational status filtering on `GET /store/:storeId/manage/orders?view=...` (with pagination from Batch 8) covering **distinct operational views** (never collapsing `pending`, `rejected`, and `cancelled` together):
+- [x] `[FEATURE]` Add store-scoped operational status filtering on `GET /store/:storeId/manage/orders?view=...` (with pagination from Batch 8) covering **distinct operational views** (never collapsing `pending`, `rejected`, and `cancelled` together):
   - `new` (`store.status === "pending"` and global order not cancelled) — requires immediate action.
   - `in_progress` (`store.status === "preparing"` and global order not cancelled) — actively being prepared.
   - `ready_for_pickup` (`store.status === "ready"` and rider has not collected this store yet, order not cancelled) — waiting on counter for pickup.
   - `completed` (store bag handed over / collected by rider, or global order `delivered`) — operationally finished for the store (ties into Batch 11/12 wallet ledger).
   - `waiting_customer` (`store.status === "rejected"` / missing items reported, order not cancelled) — paused waiting for customer decision.
   - `cancelled` (global `orderStatus === "cancelled"`) — dead order, clear alert: **do NOT prepare**! *(UI may group `waiting_customer` + `cancelled` under an `issues` filter if desired, while keeping their statuses distinct in API & payload.)*
-- [ ] `[FEATURE]` Add `GET /store/:storeId/manage/orders/counts` (or include `counts` summary in list response) returning live badge counts per view using a single `$facet` aggregation scoped to `stores.storeId`.
-- [ ] `[FEATURE]` Add explicit per-store handover tracking on `Order.stores[]` (e.g., `handedOverAt?`, `handedOverByRiderId?` or `storeFulfillmentStatus: "waiting_rider" | "picked_up" | "delivered"`) updated when the mall rider collects that store's bag — so `ready` and `completed` are never conflated.
-- [ ] `[FEATURE]` Update `mapStoreOrderResponse` (`src/utils/response-mappers.ts:204-262`) to keep stripping Store B items, customer PII, and global totals **while exposing safe store-level operational flags**: `storeViewStatus` (`new` | `in_progress` | `ready_for_pickup` | `completed` | `waiting_customer` | `cancelled`), `isCancelled`, `cancellationReason?`, `pickupState` (`none` | `rider_assigned` | `picked_up` | `delivered`), and `handedOverAt`.
-- [ ] `[FEATURE]` Enforce server-side rule blocking a store from updating `pending`/`preparing`/`ready` once global order is `cancelled` or after handover (`picked_up`), matching Batch 7 state guards.
-- [ ] `[HYGIENE]` **Architecture decision**: Keep embedded `stores[]` inside `Order` (do **not** split into a separate `StoreOrder` collection yet) unless stores later ship independently outside the mall rider flow or document contention exceeds `optimisticConcurrency`.
+- [x] `[FEATURE]` Add `GET /store/:storeId/manage/orders/counts` returning live badge counts per view using a single `$facet` aggregation scoped to `stores.storeId`.
+- [x] `[FEATURE]` Add explicit per-store handover tracking on `Order.stores[]` (`handedOverAt`, `handedOverByRiderId`, `storeFulfillmentStatus: "waiting_rider" | "picked_up" | "delivered"`) updated via `PATCH /delivery/orders/:orderId/stores/:storeId/pickup` and synced on `start`/`deliver` — so `ready` and `completed` are never conflated.
+- [x] `[FEATURE]` Update `mapStoreOrderResponse` (`src/utils/response-mappers.ts`) to keep stripping Store B items, customer PII, global totals, and rider IDs **while exposing safe store-level operational flags**: `storeViewStatus`, `isCancelled`, `isWaitingCustomer`, sanitized `cancellationReason?`, `pickupState`, and `handedOverAt`.
+- [x] `[FEATURE]` Enforce server-side rule blocking a store from updating `pending`/`preparing`/`ready` once global order is `cancelled` or after handover (`picked_up`), plus blocking customer cancel and admin reassign/unassign after bag pickup.
+- [x] `[HYGIENE]` **Architecture decision**: Kept embedded `stores[]` inside `Order` (did **not** split into a separate `StoreOrder` collection).
 
 ### Done / Verify
-- [ ] Store owner sees separate tabs & badge counts for `new`, `in_progress`, `ready_for_pickup`, `completed`, and `issues`/`cancelled`.
-- [ ] A cancelled order NEVER appears in `new`/`in_progress` and immediately alerts the store owner to stop preparing.
-- [ ] A `ready` order waiting for a rider is clearly separated from an order already picked up/delivered.
-- [ ] Store A still cannot see Store B's items, buyer PII, payment method/status, or global totals.
+- [x] Store owner sees separate tabs & badge counts for `new`, `in_progress`, `ready_for_pickup`, `completed`, and `issues`/`cancelled`.
+- [x] A cancelled order NEVER appears in `new`/`in_progress` and immediately alerts the store owner to stop preparing (with sanitized `cancellationReason`).
+- [x] A `ready` order waiting for a rider is clearly separated from an order already picked up/delivered.
+- [x] Store A still cannot see Store B's items, buyer PII, payment method/status, rider IDs, or global totals (`tests/batch15b-store-workspace.test.ts` green).
 
 ---
 

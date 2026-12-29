@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { CategoryRef, ProductRef, StoreRef, UserRef } from "../types/ref.types";
+import { deriveStoreOrderWorkspaceSignals } from "../apis/store/services/store-order-workspace.util";
 
 const isObjectIdLike = (value: unknown): boolean => {
   if (!value || typeof value !== "object") return false;
@@ -309,6 +310,15 @@ export const mapStoreOrderResponse = (order: any, storeId: any) => {
 
   const next: any = toPlainObject(order);
   const targetStoreId = extractIdString(storeId);
+  const matchedRawStore =
+    targetStoreId && Array.isArray(next.stores)
+      ? next.stores.find((s: any) => extractIdString(s?.storeId) === targetStoreId)
+      : undefined;
+
+  // Compute safe store-relevant lifecycle signals BEFORE stripping global order/delivery fields.
+  const signals = matchedRawStore
+    ? deriveStoreOrderWorkspaceSignals(next, matchedRawStore)
+    : null;
 
   // Remove global sensitive fields
   if (Object.prototype.hasOwnProperty.call(next, "orderStatus")) {
@@ -358,6 +368,12 @@ export const mapStoreOrderResponse = (order: any, storeId: any) => {
           includeCommission: true,
         });
 
+        // Never expose rider ObjectId to store owners.
+        delete storeCopy.handedOverByRiderId;
+        if (!storeCopy.storeFulfillmentStatus) {
+          storeCopy.storeFulfillmentStatus = "waiting_rider";
+        }
+
         // Ensure subtotal exists and is a number
         if (typeof storeCopy.subtotal !== "number") {
           storeCopy.subtotal = Array.isArray(storeCopy.items)
@@ -379,6 +395,18 @@ export const mapStoreOrderResponse = (order: any, storeId: any) => {
     next.missingItems = next.missingItems.filter(
       (mi: any) => extractIdString(mi?.storeId) === targetStoreId,
     );
+  }
+
+  // Attach safe store-level operational flags (no buyer PII, other-store data, or global totals).
+  if (signals) {
+    next.storeViewStatus = signals.storeViewStatus;
+    next.isCancelled = signals.isCancelled;
+    next.isWaitingCustomer = signals.isWaitingCustomer;
+    if (signals.cancellationReason) {
+      next.cancellationReason = signals.cancellationReason;
+    }
+    next.pickupState = signals.pickupState;
+    next.handedOverAt = signals.handedOverAt;
   }
 
   return next;

@@ -160,6 +160,9 @@ const buildSummary = (route: DiscoveredRoute): string => {
     "POST /payments/webhook": "Handle signed payment gateway webhook",
     "POST /payments/{orderId}/refund": "Execute refund and reverse wallet splits atomically",
     "PATCH /delivery/orders/{orderId}/deliver": "Complete delivery with OTP proof and COD confirmation",
+    "PATCH /delivery/orders/{orderId}/stores/{storeId}/pickup": "Record rider pickup/handover for a specific store bag",
+    "GET /store/{storeId}/manage/orders": "List store-scoped orders with operational workspace view filter",
+    "GET /store/{storeId}/manage/orders/counts": "Get live badge counts for each store order workspace view",
     "GET /wallets/platform": "Get platform escrow, revenue wallets, and ledger invariant",
     "GET /accounting/dashboard": "Get accounting reconciliation dashboard",
     "GET /accounting/ledger": "Query or export global immutable ledger (JSON/CSV)",
@@ -210,6 +213,27 @@ const buildQueryParams = (route: DiscoveredRoute) => {
         schema: { type: "integer", minimum: 1, maximum: 100, default: 20 },
       },
     );
+  }
+  if (route.method === "get" && route.path === "/store/{storeId}/manage/orders") {
+    params.push({
+      name: "view",
+      in: "query",
+      required: false,
+      schema: {
+        type: "string",
+        enum: [
+          "all",
+          "new",
+          "in_progress",
+          "ready_for_pickup",
+          "completed",
+          "waiting_customer",
+          "cancelled",
+          "issues",
+        ],
+        default: "all",
+      },
+    });
   }
   if (route.method === "get" && route.path === "/orders/quote") {
     params.push({
@@ -394,6 +418,7 @@ export const buildOpenApiSpec = (
           !route.path.endsWith("/pay") &&
           !route.path.endsWith("/regenerate") &&
           !route.path.endsWith("/collect") &&
+          !route.path.endsWith("/pickup") &&
           !route.path.endsWith("/start") &&
           !route.path.endsWith("/approve") &&
           !route.path.endsWith("/read") &&

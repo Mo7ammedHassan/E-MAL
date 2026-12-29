@@ -4,7 +4,10 @@ import { mapOrderResponse } from "../../../utils/response-mappers";
 import User, { Role } from "../../auth/models/user.model";
 import { getOrderDocument, idsEqual, toOrderObjectId } from "./order-shared.service";
 import { appendOrderStatusHistory } from "./recompute-order-status.service";
-import { updateOrderDeliveryStatus } from "./update-order-delivery-status.service";
+import {
+  pickupStoreOrderBag,
+  updateOrderDeliveryStatus,
+} from "./update-order-delivery-status.service";
 import { assertRiderWithinCodCashCap } from "../../wallet/services/cod-settlement.service";
 
 const ensureActiveFulfillmentRider = async (
@@ -91,6 +94,19 @@ export const reassignDeliveryOrder = async (
   }
 
   const now = new Date();
+  const hasPickedUpBag = order.stores.some(
+    (store) =>
+      store.storeFulfillmentStatus === "picked_up" ||
+      store.storeFulfillmentStatus === "delivered" ||
+      Boolean(store.handedOverAt),
+  );
+  if (hasPickedUpBag) {
+    throw new AppError(
+      "Cannot reassign or unassign delivery after store bags have been picked up",
+      409,
+    );
+  }
+
   if (riderId === null) {
     order.delivery.riderId = undefined;
     order.delivery.status = "none";
@@ -169,5 +185,19 @@ export const deliverDeliveryOrder = async (
     codCashReceived: proof?.codCashReceived,
     proofPhotoUrl: proof?.proofPhotoUrl,
     adminOverrideReason: proof?.adminOverrideReason,
+  });
+};
+
+export const pickupStoreBag = async (
+  orderId: ObjectId | string,
+  storeId: ObjectId | string,
+  actorId: ObjectId | string,
+  actorRole: Role,
+) => {
+  return pickupStoreOrderBag({
+    orderId,
+    storeId,
+    actorId: String(actorId),
+    actorRole,
   });
 };

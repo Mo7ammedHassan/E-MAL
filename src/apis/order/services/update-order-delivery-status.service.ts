@@ -267,6 +267,15 @@ export const updateOrderDeliveryStatus = async (
         }
         order.delivery.confirmationOtpHash = undefined;
         order.delivery.confirmationOtpExpiresAt = undefined;
+        if (Array.isArray(order.stores)) {
+          for (const storeSection of order.stores) {
+            if (storeSection.status === "rejected") continue;
+            storeSection.storeFulfillmentStatus = "delivered";
+            storeSection.handedOverAt = storeSection.handedOverAt ?? now;
+            storeSection.handedOverByRiderId =
+              storeSection.handedOverByRiderId ?? order.delivery.riderId;
+          }
+        }
         if (input.proofPhotoUrl) {
           order.delivery.proofPhotoUrl = input.proofPhotoUrl.trim();
         }
@@ -396,6 +405,20 @@ export const updateOrderDeliveryStatus = async (
     order.delivery.collectedAt = now;
   } else if (input.status === "on_the_way") {
     order.delivery.startedAt = now;
+    if (Array.isArray(order.stores)) {
+      for (const storeSection of order.stores) {
+        if (storeSection.status === "rejected") continue;
+        if (
+          storeSection.storeFulfillmentStatus !== "picked_up" &&
+          storeSection.storeFulfillmentStatus !== "delivered"
+        ) {
+          storeSection.storeFulfillmentStatus = "picked_up";
+          storeSection.handedOverAt = storeSection.handedOverAt ?? now;
+          storeSection.handedOverByRiderId =
+            storeSection.handedOverByRiderId ?? order.delivery.riderId;
+        }
+      }
+    }
     const otp = generateDeliveryOtp();
     order.delivery.confirmationOtpHash = otp.hash;
     order.delivery.confirmationOtpExpiresAt = otp.expiresAt;
@@ -443,5 +466,78 @@ export const updateOrderDeliveryStatus = async (
     });
   }
 
+  return mapOrderResponse(order.toObject());
+};
+
+interface PickupStoreOrderBagInput {
+  orderId: mongoose.ObjectId | mongoose.Types.ObjectId | string;
+  storeId: mongoose.ObjectId | mongoose.Types.ObjectId | string;
+  actorId?: mongoose.ObjectId | mongoose.Types.ObjectId | string;
+  actorRole?: Role;
+}
+
+export const pickupStoreOrderBag = async (input: PickupStoreOrderBagInput) => {
+  const oid = toOrderObjectId(input.orderId, "orderId");
+  const sid = toOrderObjectId(input.storeId, "storeId");
+  const order = await getOrderDocument(oid);
+
+  if (input.actorRole && input.actorRole !== Role.ADMIN) {
+    if (
+      !input.actorId ||
+      !order.delivery.riderId ||
+      !idsEqual(order.delivery.riderId, String(input.actorId))
+    ) {
+      throw new AppError("This delivery order is not assigned to you", 403);
+    }
+  }
+
+  if (order.orderStatus === "cancelled") {
+    throw new AppError("Cannot pick up bags from a cancelled order", 409);
+  }
+
+  if (order.delivery.status !== "collecting") {
+    throw new AppError(
+      "Store bags can only be picked up while delivery status is collecting",
+      409,
+    );
+  }
+
+  const storeSection = order.stores.find((store) =>
+    idsEqual(store.storeId, sid),
+  );
+  if (!storeSection) {
+    throw new AppError("Order does not include this store", 404);
+  }
+
+  if (!order.delivery.riderId) {
+    throw new AppError("Delivery rider is not assigned", 409);
+  }
+
+  if (storeSection.status !== "ready") {
+    throw new AppError(
+      "Store order must be ready before rider pickup",
+      409,
+    );
+  }
+
+  if (
+    storeSection.storeFulfillmentStatus === "picked_up" ||
+    storeSection.storeFulfillmentStatus === "delivered"
+  ) {
+    return mapOrderResponse(order.toObject());
+  }
+
+  const now = new Date();
+  storeSection.storeFulfillmentStatus = "picked_up";
+  storeSection.handedOverAt = now;
+  storeSection.handedOverByRiderId = order.delivery.riderId;
+  appendOrderStatusHistory(
+    order,
+    order.orderStatus,
+    input.actorId ? String(input.actorId) : undefined,
+    `Store bag picked up by rider (${storeSection.storeNameSnapshot})`,
+  );
+
+  await order.save();
   return mapOrderResponse(order.toObject());
 };

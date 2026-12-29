@@ -10,12 +10,14 @@ import { reassignDeliveryOrderHandler } from "../controllers/reassign-delivery-o
 import { collectDeliveryOrderHandler } from "../controllers/collect-delivery-order.controller";
 import { startDeliveryOrderHandler } from "../controllers/start-delivery-order.controller";
 import { deliverDeliveryOrderHandler } from "../controllers/deliver-delivery-order.controller";
+import { pickupStoreOrderBagHandler } from "../controllers/pickup-store-order-bag.controller";
 import {
   assignDeliverySchema,
   deliverDeliverySchema,
   reassignDeliverySchema,
 } from "../validations/assign-delivery.validation";
 import { orderIdParamsSchema } from "../validations/create-order.validation";
+import { storeOrderParamsSchema } from "../../store/validations/create-store.validation";
 
 const deliveryRouter = Router();
 
@@ -39,6 +41,11 @@ deliveryRouter.patch(
   "/orders/:orderId/collect",
   validateParams(orderIdParamsSchema),
   collectDeliveryOrderHandler,
+);
+deliveryRouter.patch(
+  "/orders/:orderId/stores/:storeId/pickup",
+  validateParams(storeOrderParamsSchema),
+  pickupStoreOrderBagHandler,
 );
 deliveryRouter.patch(
   "/orders/:orderId/start",

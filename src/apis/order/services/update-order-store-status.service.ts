@@ -71,6 +71,17 @@ export const updateOrderStoreStatus = async (
     throw new AppError("Order does not include this store", 404);
   }
 
+  if (
+    storeSection.handedOverAt ||
+    storeSection.storeFulfillmentStatus === "picked_up" ||
+    storeSection.storeFulfillmentStatus === "delivered"
+  ) {
+    throw new AppError(
+      "Cannot modify store order after handover to rider",
+      409,
+    );
+  }
+
   const nextMissingItems: IMissingOrderItem[] = [];
   const reasonText = String(input.rejectionReason || "").trim();
   const inferredStatus =

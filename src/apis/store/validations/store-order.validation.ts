@@ -1,6 +1,11 @@
 import { z } from "zod";
+import { STORE_ORDER_FILTER_VIEWS } from "../services/store-order-workspace.util";
 
 const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+
+export const storeOrdersQuerySchema = z.object({
+  view: z.enum(STORE_ORDER_FILTER_VIEWS).optional(),
+});
 
 export const updateStoreOrderSchema = z
   .object({

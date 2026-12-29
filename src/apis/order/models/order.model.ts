@@ -10,6 +10,12 @@ export const STORE_ORDER_STATUSES = [
   "rejected",
 ] as const;
 
+export const STORE_FULFILLMENT_STATUSES = [
+  "waiting_rider",
+  "picked_up",
+  "delivered",
+] as const;
+
 export const ORDER_STATUSES = [
   "pending",
   "waiting_store_acceptance",
@@ -40,6 +46,7 @@ export const DELIVERY_STATUSES = [
 ] as const;
 
 export type StoreOrderStatus = (typeof STORE_ORDER_STATUSES)[number];
+export type StoreFulfillmentStatus = (typeof STORE_FULFILLMENT_STATUSES)[number];
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
@@ -76,6 +83,9 @@ export interface IOrderStore {
   storeNameSnapshot: string;
   storeFloorSnapshot?: string;
   status: StoreOrderStatus;
+  storeFulfillmentStatus?: StoreFulfillmentStatus;
+  handedOverAt?: Date;
+  handedOverByRiderId?: mongoose.Types.ObjectId;
   rejectionReason?: string;
   items: IOrderStoreItem[];
   subtotal: number;
@@ -252,6 +262,18 @@ const OrderStoreSchema = new Schema<IOrderStore>(
       enum: STORE_ORDER_STATUSES,
       required: true,
       default: "pending",
+    },
+    storeFulfillmentStatus: {
+      type: String,
+      enum: STORE_FULFILLMENT_STATUSES,
+      default: "waiting_rider",
+    },
+    handedOverAt: {
+      type: Date,
+    },
+    handedOverByRiderId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
     },
     rejectionReason: {
       type: String,
@@ -546,6 +568,7 @@ OrderSchema.pre("validate", function () {
 
 OrderSchema.index({ userId: 1, createdAt: -1 });
 OrderSchema.index({ "stores.storeId": 1, createdAt: -1 });
+OrderSchema.index({ "stores.storeId": 1, orderStatus: 1, createdAt: -1 });
 OrderSchema.index({ orderStatus: 1, createdAt: -1 });
 OrderSchema.index({ orderStatus: 1, "delivery.status": 1, createdAt: -1 });
 OrderSchema.index({ "delivery.riderId": 1, "delivery.status": 1 });
