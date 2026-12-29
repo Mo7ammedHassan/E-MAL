@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import * as cartService from "../services/cart.service";
 import AppError from "../../../utils/app-error";
+import { resolveOwnerFromRequest } from "../../../utils/cart-owner.util";
 
 const decreaseCartItem: any = async (
   req: Request,
@@ -8,16 +9,14 @@ const decreaseCartItem: any = async (
   next: NextFunction,
 ) => {
   try {
-    const userId = req.user?.id;
-    if (!userId) throw new AppError("Unauthorized", 401);
-
+    const owner = resolveOwnerFromRequest(req);
     const variantId = String(req.params.variantId);
     const quantity = req.body.quantity as number | undefined;
 
     if (!variantId) throw new AppError("variantId is required", 400);
 
     await cartService.decreaseCartItem({
-      userId,
+      owner,
       variantId,
       quantity,
     });

@@ -26,6 +26,8 @@ import swaggerDocs from "./config/swagger-docs";
 import userRouter from "./apis/user/router/user.router";
 import walletRouter from "./apis/wallet/router/wallet.router";
 import accountingRouter from "./apis/wallet/router/accounting.router";
+import ratingRouter from "./apis/rating/router/rating.router";
+import reportRouter from "./apis/report/router/report.router";
 
 const app = express();
 app.set("trust proxy", environment.TRUST_PROXY);
@@ -81,6 +83,8 @@ export const API_ROUTERS = [
     limiterMax: 120,
     router: accountingRouter,
   },
+  { prefix: "/ratings", tag: "Ratings", limiterMax: 60, router: ratingRouter },
+  { prefix: "/reports", tag: "Reports", limiterMax: 60, router: reportRouter },
   { prefix: "/notifications", tag: "Notifications", router: notificationRouter },
 ] as const;
 

@@ -9,7 +9,8 @@ interface ICartItem {
 
 export interface ICart {
   _id: string;
-  userId: ObjectId;
+  userId?: ObjectId;
+  sessionId?: ObjectId;
   items: ICartItem[];
   createdAt: Date;
   updatedAt: Date;
@@ -41,8 +42,11 @@ export const CartSchema = new mongoose.Schema<ICart>(
   {
     userId: {
       type: mongoose.Schema.Types.ObjectId,
-      required: true,
       ref: "User",
+    },
+    sessionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "LoginSession",
     },
     items: [CartItemSchema],
   },
@@ -51,7 +55,31 @@ export const CartSchema = new mongoose.Schema<ICart>(
   },
 );
 
-CartSchema.index({ userId: 1 }, { unique: true });
+CartSchema.pre("validate", function () {
+  const hasUser = Boolean(this.userId);
+  const hasSession = Boolean(this.sessionId);
+  if (hasUser === hasSession) {
+    this.invalidate(
+      "userId",
+      "Cart must belong to either userId or sessionId (not both or neither)",
+    );
+  }
+});
+
+CartSchema.index(
+  { userId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { userId: { $type: "objectId" } },
+  },
+);
+CartSchema.index(
+  { sessionId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { sessionId: { $type: "objectId" } },
+  },
+);
 CartSchema.index({ "items.storeId": 1 });
 
 const Cart = mongoose.model("Cart", CartSchema);

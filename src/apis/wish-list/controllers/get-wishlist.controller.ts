@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
-import AppError from "../../../utils/app-error";
 import { getUserWishList } from "../services/get-wishlist.service";
+import { resolveOwnerFromRequest } from "../../../utils/cart-owner.util";
 
 const getWishList: any = async (
   req: Request,
@@ -8,9 +8,8 @@ const getWishList: any = async (
   next: NextFunction,
 ) => {
   try {
-    const userId = req.user?.id;
-    if (!userId) throw new AppError("Unauthorized", 401);
-    const list = await getUserWishList(userId);
+    const owner = resolveOwnerFromRequest(req);
+    const list = await getUserWishList(owner);
     res.status(200).json({ status: "success", data: list });
   } catch (err: any) {
     next(err);

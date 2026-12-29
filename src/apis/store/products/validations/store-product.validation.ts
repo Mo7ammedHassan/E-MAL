@@ -91,6 +91,10 @@ export const createStoreProductSchema = z.object({
   description: z.string().optional(),
   brand: z.string().optional(),
   categoryId: z.string().regex(OBJECT_ID_HEX_REGEX, "Invalid categoryId"),
+  categoryIds: z
+    .array(z.string().regex(OBJECT_ID_HEX_REGEX, "Invalid categoryId"))
+    .max(5, "A product can belong to at most 5 categories")
+    .optional(),
   basePrice: z.number().min(0).optional(),
   variants: z.array(createStoreProductVariantSchema).min(1),
   defaultVariantId: z.string().optional(),
@@ -105,6 +109,10 @@ export const updateStoreProductSchema = z.object({
   categoryId: z
     .string()
     .regex(OBJECT_ID_HEX_REGEX, "Invalid categoryId")
+    .optional(),
+  categoryIds: z
+    .array(z.string().regex(OBJECT_ID_HEX_REGEX, "Invalid categoryId"))
+    .max(5, "A product can belong to at most 5 categories")
     .optional(),
   basePrice: z.number().min(0).optional(),
   variants: z.array(storeProductVariantSchema).optional(),

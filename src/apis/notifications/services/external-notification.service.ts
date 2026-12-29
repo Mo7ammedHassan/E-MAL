@@ -1,0 +1,242 @@
+import environment from "../../../config/environment";
+import User from "../../auth/models/user.model";
+import { sendEmail } from "../../auth/services/email.service";
+import { NotificationEvent } from "../constants/notification.constants";
+import PushSubscription from "../model/push-subscription.model";
+import { isSafePushEndpointUrl } from "../validations/notification.validation";
+
+export interface SentPushRecord {
+  userId: string;
+  endpoint: string;
+  title: string;
+  message: string;
+  type: string;
+  entityType: string;
+  entityId: string;
+}
+
+export const sentPushNotificationsInTest: SentPushRecord[] = [];
+
+const EMAIL_ELIGIBLE_EVENTS = new Set<string>([
+  NotificationEvent.order_created,
+  NotificationEvent.order_ready,
+  NotificationEvent.order_cancelled,
+  NotificationEvent.missing_items,
+  NotificationEvent.payment_success,
+  NotificationEvent.payment_failed,
+  NotificationEvent.out_for_delivery,
+  NotificationEvent.order_delivered,
+]);
+
+const pendingDispatches = new Set<Promise<void>>();
+
+class NonRetryableHttpError extends Error {
+  constructor(public readonly status: number) {
+    super(`Push webhook returned non-retryable HTTP ${status}`);
+  }
+}
+
+const sleep = (ms: number) =>
+  ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+
+async function retryAsync<T>(
+  fn: () => Promise<T>,
+  maxRetries = 2,
+  baseDelayMs = environment.NODE_ENV === "test" ? 0 : 200,
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (err instanceof NonRetryableHttpError) {
+        throw err;
+      }
+      if (attempt < maxRetries) {
+        await sleep(baseDelayMs * Math.pow(2, attempt));
+      }
+    }
+  }
+  throw lastError;
+}
+
+export async function waitForPendingExternalNotifications(): Promise<void> {
+  while (pendingDispatches.size > 0) {
+    await Promise.allSettled(Array.from(pendingDispatches));
+  }
+}
+
+async function deliverSinglePushSubscription(
+  sub: any,
+  record: SentPushRecord,
+): Promise<void> {
+  if (environment.NODE_ENV === "test") {
+    sentPushNotificationsInTest.push(record);
+    return;
+  }
+
+  if (
+    environment.PUSH_PROVIDER_MODE === "webhook" &&
+    environment.PUSH_WEBHOOK_URL
+  ) {
+    // Re-validate endpoint right before webhook dispatch (guards mode switches from sandbox -> webhook).
+    if (
+      !isSafePushEndpointUrl(sub.endpoint, {
+        requireHttps: environment.NODE_ENV === "production",
+        blockPrivate: true,
+      })
+    ) {
+      await PushSubscription.updateOne(
+        { _id: sub._id } as any,
+        { $set: { isActive: false } },
+      );
+      return;
+    }
+
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+    };
+    if (environment.PUSH_WEBHOOK_TOKEN) {
+      headers.authorization = `Bearer ${environment.PUSH_WEBHOOK_TOKEN}`;
+    }
+
+    try {
+      await retryAsync(async () => {
+        const res = await fetch(environment.PUSH_WEBHOOK_URL!, {
+          method: "POST",
+          headers,
+          redirect: "error",
+          body: JSON.stringify({
+            subscription: { endpoint: sub.endpoint, keys: sub.keys },
+            payload: record,
+          }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) {
+          if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+            throw new NonRetryableHttpError(res.status);
+          }
+          throw new Error(`Push webhook returned HTTP ${res.status}`);
+        }
+      });
+    } catch (err) {
+      if (
+        err instanceof NonRetryableHttpError &&
+        (err.status === 404 || err.status === 410)
+      ) {
+        await PushSubscription.updateOne(
+          { _id: sub._id } as any,
+          { $set: { isActive: false } },
+        );
+      }
+      throw err;
+    }
+    return;
+  }
+
+  if (environment.NODE_ENV === "development") {
+    console.info(
+      `[Push Sandbox] Delivered '${record.type}' notification to subscription ${String(sub._id)}`,
+    );
+  }
+}
+
+async function runExternalDispatch(notification: any): Promise<void> {
+  const recipientId = String(notification.recipientId);
+  const type = String(notification.type);
+
+  const tasks: Promise<unknown>[] = [];
+
+  if (EMAIL_ELIGIBLE_EVENTS.has(type)) {
+    tasks.push(
+      (async () => {
+        const user: any = await User.findById(recipientId)
+          .select("email name isActive deletedAt")
+          .lean();
+        if (!user || !user.email || user.isActive !== true || user.deletedAt !== null) {
+          return;
+        }
+        await retryAsync(() =>
+          sendEmail({
+            to: user.email,
+            subject: `[E-Mall] ${notification.title}`,
+            text: String(notification.message),
+          }),
+        );
+      })(),
+    );
+  }
+
+  tasks.push(
+    (async () => {
+      const subscriptions: any[] = await PushSubscription.find({
+        userId: recipientId,
+        isActive: true,
+      } as any)
+        .select("endpoint keys")
+        .lean();
+
+      if (subscriptions.length === 0) return;
+
+      const subResults = await Promise.allSettled(
+        subscriptions.map((sub) =>
+          deliverSinglePushSubscription(sub, {
+            userId: recipientId,
+            endpoint: sub.endpoint,
+            title: String(notification.title),
+            message: String(notification.message),
+            type,
+            entityType: String(notification.entityType),
+            entityId: String(notification.entityId),
+          }),
+        ),
+      );
+      for (const res of subResults) {
+        if (res.status === "rejected") {
+          console.error(
+            `[ExternalNotification] Push delivery failed for event ${type}:`,
+            res.reason?.message || res.reason,
+          );
+        }
+      }
+    })(),
+  );
+
+  const results = await Promise.allSettled(tasks);
+  for (const res of results) {
+    if (res.status === "rejected") {
+      console.error(
+        `[ExternalNotification] Dispatch failed for event ${type}:`,
+        res.reason?.message || res.reason,
+      );
+    }
+  }
+}
+
+export function dispatchExternalNotificationChannels(notification: any): void {
+  if (!environment.EXTERNAL_NOTIFICATIONS_ENABLED) {
+    return;
+  }
+
+  let taskPromise!: Promise<void>;
+  taskPromise = new Promise<void>((resolve) => {
+    setImmediate(async () => {
+      try {
+        await runExternalDispatch(notification);
+      } catch (err: any) {
+        console.error(
+          "[ExternalNotification] Unexpected error:",
+          err?.message || err,
+        );
+      } finally {
+        resolve();
+      }
+    });
+  });
+
+  pendingDispatches.add(taskPromise);
+  taskPromise.finally(() => {
+    pendingDispatches.delete(taskPromise);
+  });
+}

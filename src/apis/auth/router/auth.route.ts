@@ -21,6 +21,20 @@ import {
   sendCodeEmailVerificationSchema,
 } from "../validations/email-verification.validation";
 import {
+  sendPhoneVerificationSchema,
+  verifyPhoneSchema,
+} from "../validations/phone-verification.validation";
+import {
+  sendPhoneVerificationHandler,
+  verifyPhoneHandler,
+} from "../controllers/phone-verification.controller";
+import {
+  createGuestSessionHandler,
+  mergeGuestSessionHandler,
+} from "../controllers/guest-session.controller";
+import { mergeGuestSessionSchema } from "../validations/guest-session.validation";
+import authorized from "../../../middlewares/authentication";
+import {
   resetPasswordParamsSchema,
   resetPasswordSchema,
 } from "../validations/reset-password.validation";
@@ -74,6 +88,36 @@ authRouter.patch(
   createAuthLimiter(10),
   validate(emailVerificationSchema),
   emailVerification,
+);
+
+authRouter.post(
+  "/send-phone-verification",
+  authorized,
+  createAuthLimiter(5),
+  validate(sendPhoneVerificationSchema),
+  sendPhoneVerificationHandler,
+);
+
+authRouter.patch(
+  "/phone-verification",
+  authorized,
+  createAuthLimiter(10),
+  validate(verifyPhoneSchema),
+  verifyPhoneHandler,
+);
+
+authRouter.post(
+  "/guest",
+  createAuthLimiter(30),
+  createGuestSessionHandler,
+);
+
+authRouter.post(
+  "/guest/merge",
+  authorized,
+  createAuthLimiter(20),
+  validate(mergeGuestSessionSchema),
+  mergeGuestSessionHandler,
 );
 
 export default authRouter;

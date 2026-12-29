@@ -238,17 +238,50 @@ export const replaceCategory = async (
       // Reject replacing a category with one of its descendants (would create an orphan cycle).
       await assertNoCategoryCycle(oldIdStr, newIdStr, session);
 
+      // Reset outer accumulators in case MongoDB retries the transaction.
+      oldCategoryName = "";
+      newCategoryName = "";
+      migratedStores = 0;
+      migratedProducts = 0;
+      migratedSubcategories = 0;
+
       // Note: Store.updateMany intentionally bypasses pre(/^find/) so soft-deleted stores migrate cleanly.
       const storesRes = await Store.updateMany(
         { categoryId: oldObjectId } as any,
         { $set: { categoryId: newObjectId } },
         { session },
       );
-      const productsRes = await Product.updateMany(
-        { categoryId: oldObjectId } as any,
-        { $set: { categoryId: newObjectId } },
+
+      // Count distinct affected products (primary OR secondary) before mutating.
+      const affectedProductCount = await Product.countDocuments(
+        {
+          $or: [{ categoryId: oldObjectId }, { categoryIds: oldObjectId }],
+        } as any,
         { session },
       );
+
+      // Update primary categoryId and ensure newObjectId is added to categoryIds.
+      await Product.updateMany(
+        { categoryId: oldObjectId } as any,
+        {
+          $set: { categoryId: newObjectId },
+          $addToSet: { categoryIds: newObjectId },
+        },
+        { session },
+      );
+      // Add newObjectId to any product referencing oldObjectId in categoryIds.
+      await Product.updateMany(
+        { categoryIds: oldObjectId } as any,
+        { $addToSet: { categoryIds: newObjectId } },
+        { session },
+      );
+      // Remove oldObjectId from categoryIds.
+      await Product.updateMany(
+        { categoryIds: oldObjectId } as any,
+        { $pull: { categoryIds: oldObjectId } },
+        { session },
+      );
+
       const childrenRes = await Category.updateMany(
         { parentId: oldObjectId } as any,
         { $set: { parentId: newObjectId } },
@@ -263,7 +296,7 @@ export const replaceCategory = async (
       oldCategoryName = oldCategory.name;
       newCategoryName = newCategory.name;
       migratedStores = storesRes.modifiedCount;
-      migratedProducts = productsRes.modifiedCount;
+      migratedProducts = affectedProductCount;
       migratedSubcategories = childrenRes.modifiedCount;
     });
   } finally {
@@ -286,7 +319,9 @@ export const replaceCategory = async (
  */
 export const checkCategoryUsage = async (categoryId: ObjectId | string) => {
   const [productCount, storeCount, childCategoryCount] = await Promise.all([
-    Product.countDocuments({ categoryId } as any),
+    Product.countDocuments({
+      $or: [{ categoryId }, { categoryIds: categoryId }],
+    } as any),
     Store.countDocuments({ categoryId } as any),
     Category.countDocuments({ parentId: categoryId } as any),
   ]);

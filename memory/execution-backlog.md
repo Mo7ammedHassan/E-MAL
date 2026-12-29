@@ -473,16 +473,16 @@
 ## Batch 15 — Deferred `drawio/e-mall.drawio` Product Features & External Notification Channels
 
 ### Tasks
-- [ ] `[FEATURE]` **`Rating` module**: store and product ratings/reviews (verified buyers only, average rating aggregation on store/product).
-- [ ] `[FEATURE]` **`Report` module**: customer/user moderation reports on stores and products + admin review queue.
-- [ ] `[FEATURE]` **Guest sessions**: `LoginSession.isGuest`/`sessionToken`, `Cart.sessionId`, `WishList.sessionId`, and merge-cart-on-login flow.
-- [ ] `[FEATURE]` **Phone verification**: OTP flow to verify `user.isPhoneVerified` (SMS/WhatsApp provider).
-- [ ] `[FEATURE]` **Multi-category products (`ProductCategory`)**: allow products to belong to multiple categories (migrate single `categoryId` to `categoryIds[]` or join collection).
-- [ ] `[FEATURE]` **`VerifyTokens.resendCount`**: track resend count & cooldowns on verification/reset OTPs.
-- [ ] `[FEATURE]` **External notification channels**: plug Web Push and Email delivery into the centralized `src/apis/notifications/` service (async queue/retry so HTTP responses stay fast).
+- [x] `[FEATURE]` **`Rating` module**: store and product ratings/reviews (verified buyers only, average rating aggregation on store/product, self-rating blocked, transactional recalculation, public email/orderId stripped).
+- [x] `[FEATURE]` **`Report` module**: customer/user moderation reports on stores and products + admin review queue (partial unique open-report index, self-report blocked, closed-report guard).
+- [x] `[FEATURE]` **Guest sessions**: `LoginSession.isGuest`/`sessionToken` (partial unique indexes), `Cart.sessionId`, `WishList.sessionId` (`$type: "objectId"` partial unique indexes), `authOrGuest`, and transactional merge-cart/wishlist-on-login/register + `POST /auth/guest/merge`.
+- [x] `[FEATURE]` **Phone verification**: OTP flow (`POST /auth/send-phone-verification`, `PATCH /auth/phone-verification`) to verify `user.isPhoneVerified` with SMS/WhatsApp provider adapter (`sandbox`/`webhook`).
+- [x] `[FEATURE]` **Multi-category products (`categoryIds[]`)**: products support primary `categoryId` + up to 5 synced `categoryIds[]` (backwards-compatible), combined `category` + `search` `$and` filtering, `checkCategoryUsage`, and transactional `replaceCategory`.
+- [x] `[FEATURE]` **`VerifyTokens.resendCount`**: track resend count & 60s cooldown on verification/reset/phone OTPs (partial unique active index + preserved across lockouts).
+- [x] `[FEATURE]` **External notification channels**: async Web Push (`PushSubscription` CRUD + SSRF checks + shared-device deactivation + per-subscription retry) and Email delivery plugged into `src/apis/notifications/` with `externalMessage`/`skipExternalChannels` to prevent delivery OTP leakage.
 
 ### Done / Verify
-- [ ] Each deferred feature ships with Zod validation, ownership checks, indexes, tests, and OpenAPI updates.
+- [x] Each deferred feature ships with Zod validation, ownership checks, indexes, tests (`tests/batch15-features.test.ts` — 7/7, full suite 6/6 files / 22/22 tests green), and OpenAPI updates (92 paths / 111 operations).
 
 ---
 

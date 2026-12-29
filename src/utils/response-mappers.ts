@@ -137,6 +137,17 @@ export const mapProductResponse = (
     toCategoryRef,
     options.includeCategory !== false,
   );
+  if (Array.isArray(next.categoryIds)) {
+    if (options.includeCategory === false) {
+      delete next.categoryIds;
+    } else if (
+      next.categoryIds.length === 0 ||
+      next.categoryIds.every((item: any) => isPopulatedDoc(item))
+    ) {
+      next.categories = next.categoryIds.map(toCategoryRef).filter(Boolean);
+      delete next.categoryIds;
+    }
+  }
   mapRefField(
     next,
     "storeId",
@@ -196,6 +207,8 @@ export const mapCartResponse = (
 
   const next: any = toPlainObject(cart);
 
+  next.isGuest = Boolean(next.sessionId);
+  delete next.sessionId;
   mapRefField(next, "userId", "user", toUserRef, Boolean(options.includeUser));
 
   if (Array.isArray(next.items)) {
@@ -213,6 +226,8 @@ export const mapWishListResponse = (
 
   const next: any = toPlainObject(list);
 
+  next.isGuest = Boolean(next.sessionId);
+  delete next.sessionId;
   mapRefField(next, "userId", "user", toUserRef, Boolean(options.includeUser));
 
   if (Array.isArray(next.items)) {

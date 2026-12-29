@@ -1,5 +1,5 @@
 import { Router } from "express";
-import authorized from "../../../middlewares/authentication";
+import authOrGuest from "../../../middlewares/auth-or-guest";
 import validate from "../../../middlewares/validate-body.middleware";
 import validateParams from "../../../middlewares/validate-params.middleware";
 import getWishList from "../controllers/get-wishlist.controller";
@@ -13,7 +13,7 @@ import {
 
 const wishRouter = Router();
 
-wishRouter.use(authorized);
+wishRouter.use(authOrGuest);
 
 wishRouter.get("/", getWishList);
 wishRouter.post("/item", validate(addSchema), addWishItem);

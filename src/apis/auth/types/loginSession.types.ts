@@ -2,8 +2,10 @@ import { ObjectId } from "mongoose";
 
 export interface ILoginSession {
   _id?: string;
-  userId: ObjectId;
-  refreshToken: string; // hashed
+  userId?: ObjectId | null;
+  refreshToken?: string; // hashed (regular user sessions only)
+  isGuest?: boolean;
+  sessionToken?: string; // hashed (guest sessions only)
   ip?: string | null;
   userAgent?: string | null;
   lastUsedAt?: Date | null;

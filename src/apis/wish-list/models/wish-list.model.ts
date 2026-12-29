@@ -29,7 +29,8 @@ const wishListItemSchema = new mongoose.Schema<IWishListItem>(
 
 export interface IWishList {
   _id: string;
-  userId: ObjectId;
+  userId?: ObjectId;
+  sessionId?: ObjectId;
   items: IWishListItem[];
   createdAt: Date;
   updatedAt: Date;
@@ -40,7 +41,10 @@ const WishListSchema = new mongoose.Schema<IWishList>(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+    },
+    sessionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "LoginSession",
     },
     items: [wishListItemSchema],
   },
@@ -49,7 +53,31 @@ const WishListSchema = new mongoose.Schema<IWishList>(
   },
 );
 
-WishListSchema.index({ userId: 1 }, { unique: true });
+WishListSchema.pre("validate", function () {
+  const hasUser = Boolean(this.userId);
+  const hasSession = Boolean(this.sessionId);
+  if (hasUser === hasSession) {
+    this.invalidate(
+      "userId",
+      "WishList must belong to either userId or sessionId (not both or neither)",
+    );
+  }
+});
+
+WishListSchema.index(
+  { userId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { userId: { $type: "objectId" } },
+  },
+);
+WishListSchema.index(
+  { sessionId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { sessionId: { $type: "objectId" } },
+  },
+);
 WishListSchema.index({ "items.storeId": 1 });
 
 const WishList = mongoose.model("WishList", WishListSchema);

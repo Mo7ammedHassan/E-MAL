@@ -1,11 +1,7 @@
-import { ObjectId } from "mongoose";
 import WishList from "../models/wish-list.model";
+import { buildOwnerFilter, OwnerInput } from "../../../utils/cart-owner.util";
 
-export const clearUserWishList = async (userId: ObjectId | string) => {
-  const uid =
-    typeof userId === "string"
-      ? new (require("mongoose").Types.ObjectId)(userId)
-      : userId;
-
-  await WishList.updateOne({ userId: uid } as any, { $set: { items: [] } });
+export const clearUserWishList = async (owner: OwnerInput) => {
+  const filter = buildOwnerFilter(owner);
+  await WishList.updateOne(filter as any, { $set: { items: [] } });
 };

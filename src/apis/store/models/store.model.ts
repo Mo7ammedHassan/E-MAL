@@ -10,6 +10,8 @@ interface IStore {
   isActive: boolean;
   floor?: string;
   commissionRate?: number;
+  averageRating: number;
+  ratingsCount: number;
   openingTime: string;
   closingTime: string;
   createdAt: Date;
@@ -44,6 +46,17 @@ const StoreSchema = new mongoose.Schema<IStore>(
       type: Number,
       min: 0,
       max: 1,
+    },
+    averageRating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5,
+    },
+    ratingsCount: {
+      type: Number,
+      default: 0,
+      min: 0,
     },
     isActive: {
       type: Boolean,

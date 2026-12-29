@@ -431,6 +431,7 @@ export const updateOrderDeliveryStatus = async (
       recipientId: String(order.userId),
       title: "Delivery Confirmation Code",
       message: `Your order ${String(order._id)} is on the way. Share code ${generatedCustomerOtp} with the rider upon receipt.`,
+      externalMessage: `Your order ${String(order._id)} is on the way. Open the E-Mall app to view your delivery confirmation code.`,
       type: NotificationEvent.out_for_delivery,
       entityType: NotificationEntityType.order,
       entityId: order._id as any,

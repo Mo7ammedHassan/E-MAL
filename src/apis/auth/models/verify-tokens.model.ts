@@ -3,6 +3,7 @@ import mongoose, { ObjectId } from "mongoose";
 export enum TokenTypes {
   VERIFICATION = "verify",
   PASSWORD_RESET = "reset",
+  PHONE_VERIFICATION = "phone_verify",
 }
 
 export interface IVerifyTokens {
@@ -14,6 +15,8 @@ export interface IVerifyTokens {
   expiresAt: Date;
   used: boolean;
   attempts: number;
+  resendCount: number;
+  lastSentAt: Date;
   userId: ObjectId;
   verifiedAt?: Date | null;
 }
@@ -46,6 +49,15 @@ export const VerifyTokensSchema = new mongoose.Schema<IVerifyTokens>(
       type: Number,
       default: 0,
     },
+    resendCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    lastSentAt: {
+      type: Date,
+      default: () => new Date(),
+    },
     verifiedAt: {
       type: Date,
       default: null,
@@ -57,6 +69,13 @@ export const VerifyTokensSchema = new mongoose.Schema<IVerifyTokens>(
 );
 
 VerifyTokensSchema.index({ userId: 1, type: 1, used: 1 });
+VerifyTokensSchema.index(
+  { userId: 1, type: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { used: false },
+  },
+);
 VerifyTokensSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const VerifyTokens = mongoose.model("VerifyTokens", VerifyTokensSchema);

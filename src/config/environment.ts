@@ -208,6 +208,67 @@ if (rawGatewayMode !== "sandbox" && rawGatewayMode !== "kashier") {
 }
 const PAYMENT_GATEWAY_MODE: "sandbox" | "kashier" = rawGatewayMode;
 
+const requireValidHttpUrl = (value: string | undefined, name: string) => {
+  if (!value) {
+    throw new Error(`${name} is required.`);
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error("Invalid protocol");
+    }
+  } catch {
+    throw new Error(`Environment variable ${name} must be a valid http(s) URL.`);
+  }
+};
+
+const rawSmsProviderMode = (process.env.SMS_PROVIDER_MODE || "sandbox")
+  .trim()
+  .toLowerCase();
+if (rawSmsProviderMode !== "sandbox" && rawSmsProviderMode !== "webhook") {
+  throw new Error(
+    "Environment variable SMS_PROVIDER_MODE must be 'sandbox' or 'webhook'.",
+  );
+}
+const SMS_PROVIDER_MODE: "sandbox" | "webhook" = rawSmsProviderMode;
+const SMS_WEBHOOK_URL = process.env.SMS_WEBHOOK_URL?.trim() || undefined;
+const SMS_WEBHOOK_TOKEN = process.env.SMS_WEBHOOK_TOKEN?.trim() || undefined;
+if (SMS_PROVIDER_MODE === "webhook") {
+  requireValidHttpUrl(SMS_WEBHOOK_URL, "SMS_WEBHOOK_URL");
+}
+
+const rawPushProviderMode = (process.env.PUSH_PROVIDER_MODE || "sandbox")
+  .trim()
+  .toLowerCase();
+if (rawPushProviderMode !== "sandbox" && rawPushProviderMode !== "webhook") {
+  throw new Error(
+    "Environment variable PUSH_PROVIDER_MODE must be 'sandbox' or 'webhook'.",
+  );
+}
+const PUSH_PROVIDER_MODE: "sandbox" | "webhook" = rawPushProviderMode;
+const PUSH_WEBHOOK_URL = process.env.PUSH_WEBHOOK_URL?.trim() || undefined;
+const PUSH_WEBHOOK_TOKEN = process.env.PUSH_WEBHOOK_TOKEN?.trim() || undefined;
+if (PUSH_PROVIDER_MODE === "webhook") {
+  requireValidHttpUrl(PUSH_WEBHOOK_URL, "PUSH_WEBHOOK_URL");
+}
+
+const parseBooleanEnv = (raw: string | undefined, fallback: boolean): boolean => {
+  if (!raw || raw.trim() === "") return fallback;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "false" || normalized === "0" || normalized === "no") {
+    return false;
+  }
+  if (normalized === "true" || normalized === "1" || normalized === "yes") {
+    return true;
+  }
+  return fallback;
+};
+
+const EXTERNAL_NOTIFICATIONS_ENABLED = parseBooleanEnv(
+  process.env.EXTERNAL_NOTIFICATIONS_ENABLED,
+  true,
+);
+
 const KASHIER_MERCHANT_ID = process.env.KASHIER_MERCHANT_ID?.trim() || undefined;
 const KASHIER_API_KEY = process.env.KASHIER_API_KEY?.trim() || undefined;
 const KASHIER_SECRET_KEY = process.env.KASHIER_SECRET_KEY?.trim() || undefined;
@@ -258,6 +319,13 @@ const environment = {
   KASHIER_SECRET_KEY,
   KASHIER_BASE_URL,
   KASHIER_API_BASE_URL,
+  SMS_PROVIDER_MODE,
+  SMS_WEBHOOK_URL,
+  SMS_WEBHOOK_TOKEN,
+  PUSH_PROVIDER_MODE,
+  PUSH_WEBHOOK_URL,
+  PUSH_WEBHOOK_TOKEN,
+  EXTERNAL_NOTIFICATIONS_ENABLED,
 };
 
 export default environment;

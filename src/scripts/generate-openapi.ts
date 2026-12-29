@@ -56,7 +56,20 @@ export const discoverExpressRoutes = (
 
 const isPublicRoute = (route: DiscoveredRoute): boolean => {
   const key = `${route.method.toUpperCase()} ${route.path}`;
+  if (
+    key === "POST /auth/send-phone-verification" ||
+    key === "PATCH /auth/phone-verification" ||
+    key === "POST /auth/guest/merge"
+  ) {
+    return false;
+  }
   if (route.prefix === "/auth") return true;
+  if (
+    key === "GET /ratings/store/{storeId}" ||
+    key === "GET /ratings/product/{productId}"
+  ) {
+    return true;
+  }
   if (key === "POST /payments/webhook") return true;
   if (route.prefix === "/products" && route.method === "get") return true;
   if (
@@ -99,6 +112,11 @@ const isPaginatedListRoute = (route: DiscoveredRoute): boolean => {
     "/accounting/ledger",
     "/accounting/payouts",
     "/accounting/cod/riders",
+    "/ratings/store/{storeId}",
+    "/ratings/product/{productId}",
+    "/ratings/my",
+    "/reports/my",
+    "/reports/admin",
   ]);
   return listPaths.has(route.path);
 };
@@ -115,6 +133,23 @@ const buildSummary = (route: DiscoveredRoute): string => {
     "POST /auth/reset-password/{token}": "Reset password using valid reset token",
     "POST /auth/send-code-email-verification": "Send 6-digit email verification code",
     "PATCH /auth/email-verification": "Verify user email using OTP code",
+    "POST /auth/send-phone-verification": "Send 6-digit phone verification OTP via SMS/WhatsApp",
+    "PATCH /auth/phone-verification": "Verify authenticated user phone number using OTP",
+    "POST /auth/guest": "Create an anonymous guest shopping session",
+    "POST /auth/guest/merge": "Merge guest cart and wishlist into authenticated user account",
+    "POST /ratings": "Submit verified-buyer rating for a store or product",
+    "GET /ratings/store/{storeId}": "List public ratings and aggregate score for a store",
+    "GET /ratings/product/{productId}": "List public ratings and aggregate score for a product",
+    "GET /ratings/my": "List ratings authored by the authenticated user",
+    "PATCH /ratings/{id}": "Update your own rating or comment",
+    "DELETE /ratings/{id}": "Delete your own rating (or admin moderation)",
+    "POST /reports": "Submit a moderation report on a store or product",
+    "GET /reports/my": "List moderation reports submitted by the authenticated user",
+    "GET /reports/admin": "List moderation reports queue for admins",
+    "PATCH /reports/admin/{id}": "Review, resolve, or dismiss a moderation report (admin)",
+    "GET /notifications/push-subscriptions": "List active Web Push subscriptions for current user",
+    "POST /notifications/push-subscriptions": "Register or update a Web Push subscription",
+    "DELETE /notifications/push-subscriptions/{id}": "Remove a Web Push subscription",
     "POST /user/change-password": "Change password and rotate active sessions",
     "GET /orders/quote": "Preview authoritative order totals and delivery fee breakdown",
     "POST /orders": "Create multi-store order atomically from cart",

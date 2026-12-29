@@ -4,6 +4,8 @@ import registerUser from "../services/register.service";
 import AppError from "../../../utils/app-error";
 import { getRefreshCookieOptions } from "../../../options/cookie-options";
 import { mapUserResponse } from "../../../utils/response-mappers";
+import { extractGuestTokenFromRequest } from "../../../middlewares/auth-or-guest";
+import { mergeGuestSessionIntoUser } from "../services/merge-guest-data.service";
 
 const register: RequestHandler<{}, { status: string; token: string; data: { user: IResponseUser } }, IRequestUser> = async (
   req: Request,
@@ -27,6 +29,19 @@ const register: RequestHandler<{}, { status: string; token: string; data: { user
     );
 
     res.cookie("refreshToken", result.refreshToken, getRefreshCookieOptions());
+
+    const guestToken = extractGuestTokenFromRequest(req);
+    if (guestToken) {
+      try {
+        await mergeGuestSessionIntoUser(guestToken, result.user._id);
+        res.clearCookie("guestSession", { path: "/" });
+      } catch (mergeErr: any) {
+        console.error(
+          "[GuestMerge] Failed merging guest session on register:",
+          mergeErr?.message || mergeErr,
+        );
+      }
+    }
 
     res.status(201).json({
       status: "success",

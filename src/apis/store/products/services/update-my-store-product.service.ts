@@ -50,13 +50,46 @@ export const updateMyStoreProduct = async (
     product.slug = nextSlug;
   }
 
-  if (body.categoryId !== undefined) {
-    const categoryId = toObjectId(body.categoryId, "categoryId");
-    const category = await Category.findById(categoryId).select("_id").lean();
-    if (!category) {
-      throw new AppError("Category not found", 404);
+  if (body.categoryId !== undefined || body.categoryIds !== undefined) {
+    const oldPrimaryStr = String(product.categoryId);
+    const nextPrimaryCategoryId =
+      body.categoryId !== undefined
+        ? toObjectId(body.categoryId, "categoryId")
+        : product.categoryId;
+
+    const sourceSecondary =
+      body.categoryIds !== undefined
+        ? body.categoryIds.map((raw) => toObjectId(raw, "categoryIds"))
+        : Array.isArray((product as any).categoryIds)
+          ? (product as any).categoryIds.filter(
+              (cid: any) =>
+                body.categoryId === undefined || String(cid) !== oldPrimaryStr,
+            )
+          : [];
+
+    const seenKeys = new Set<string>([String(nextPrimaryCategoryId)]);
+    const uniqueCategoryIds: any[] = [nextPrimaryCategoryId];
+    for (const cid of sourceSecondary) {
+      const key = String(cid);
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        uniqueCategoryIds.push(cid);
+      }
     }
-    (product as any).categoryId = categoryId;
+
+    if (uniqueCategoryIds.length > 5) {
+      throw new AppError("A product can belong to at most 5 categories", 400);
+    }
+
+    const existingCount = await Category.countDocuments({
+      _id: { $in: uniqueCategoryIds },
+    } as any);
+    if (existingCount !== uniqueCategoryIds.length) {
+      throw new AppError("One or more categories not found", 404);
+    }
+
+    (product as any).categoryId = nextPrimaryCategoryId;
+    (product as any).categoryIds = uniqueCategoryIds;
   }
 
   if (body.variants !== undefined) {

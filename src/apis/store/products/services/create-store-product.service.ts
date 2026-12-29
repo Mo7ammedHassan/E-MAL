@@ -22,9 +22,26 @@ export const createStoreProduct = async (
   const { sid } = await ensureStoreForOwner(storeId, ownerId, userRole);
 
   const categoryId = toObjectId(body.categoryId, "categoryId");
-  const category = await Category.findById(categoryId).select("_id").lean();
-  if (!category) {
-    throw new AppError("Category not found", 404);
+  const seenCategoryKeys = new Set<string>([String(categoryId)]);
+  const uniqueCategoryIds: any[] = [categoryId];
+  if (Array.isArray(body.categoryIds)) {
+    for (const rawCid of body.categoryIds) {
+      const cid = toObjectId(rawCid, "categoryIds");
+      const key = String(cid);
+      if (!seenCategoryKeys.has(key)) {
+        seenCategoryKeys.add(key);
+        uniqueCategoryIds.push(cid);
+      }
+    }
+  }
+  if (uniqueCategoryIds.length > 5) {
+    throw new AppError("A product can belong to at most 5 categories", 400);
+  }
+  const existingCategoryCount = await Category.countDocuments({
+    _id: { $in: uniqueCategoryIds },
+  } as any);
+  if (existingCategoryCount !== uniqueCategoryIds.length) {
+    throw new AppError("One or more categories not found", 404);
   }
 
   const slug = createSlugFromName(body.slug || body.name);
@@ -59,6 +76,7 @@ export const createStoreProduct = async (
     slug,
     storeId: sid,
     categoryId,
+    categoryIds: uniqueCategoryIds,
     variants: normalized.variants,
     defaultVariantId: normalized.defaultVariantId,
     isActive: true,

@@ -2,15 +2,16 @@ import { ObjectId } from "mongoose";
 import WishList from "../models/wish-list.model";
 import AppError from "../../../utils/app-error";
 import { toObjectId } from "../../../utils/to-object-id.util";
+import { buildOwnerFilter, OwnerInput } from "../../../utils/cart-owner.util";
 
 export const removeItemFromWishList = async (
-  userId: ObjectId | string,
+  owner: OwnerInput,
   variantId: ObjectId | string,
 ) => {
-  const uid = toObjectId(String(userId), "userId");
+  const filter = buildOwnerFilter(owner);
   const vid = toObjectId(String(variantId), "variantId");
 
-  const list: any = await WishList.findOne({ userId: uid } as any);
+  const list: any = await WishList.findOne(filter as any);
   if (!list) throw new AppError("Wishlist not found", 404);
 
   const before = list.items.length;

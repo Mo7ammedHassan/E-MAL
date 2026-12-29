@@ -4,9 +4,11 @@ import hashWithCrypto from "../../../utils/hash-with-crypto";
 import VerifyTokens, { TokenTypes } from "../models/verify-tokens.model";
 import AppError from "../../../utils/app-error";
 
-type TokenInputType = "verify" | "reset";
+type TokenInputType = "verify" | "reset" | "phone_verify";
 
 export const MAX_OTP_ATTEMPTS = 5;
+export const MAX_OTP_RESENDS = 5;
+export const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 
 function mapType(t: TokenInputType): TokenTypes {
   switch (t) {
@@ -14,9 +16,17 @@ function mapType(t: TokenInputType): TokenTypes {
       return TokenTypes.VERIFICATION;
     case "reset":
       return TokenTypes.PASSWORD_RESET;
+    case "phone_verify":
+      return TokenTypes.PHONE_VERIFICATION;
     default:
-      return TokenTypes.VERIFICATION;
+      throw new AppError("Invalid token type", 400);
   }
+}
+
+function generateRawToken(type: TokenInputType): string {
+  return type === "reset"
+    ? crypto.randomBytes(32).toString("hex")
+    : crypto.randomInt(100000, 1000000).toString();
 }
 
 export async function createToken(
@@ -24,38 +34,157 @@ export async function createToken(
   type: TokenInputType,
   expiresMinutes = 20,
 ) {
-  if (type !== "verify" && type !== "reset") {
-    throw new AppError("Invalid type", 400);
-  }
-
-  const raw =
-    type === "reset"
-      ? crypto.randomBytes(32).toString("hex")
-      : crypto.randomInt(100000, 1000000).toString();
-
+  const mappedType = mapType(type);
+  const raw = generateRawToken(type);
   const hashed = hashWithCrypto(raw);
-  const expiresAt = new Date(Date.now() + expiresMinutes * 60 * 1000);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + expiresMinutes * 60 * 1000);
 
   const tokenDoc = await VerifyTokens.create({
     userId,
     token: hashed,
-    type: mapType(type),
+    type: mappedType,
     expiresAt,
     used: false,
     attempts: 0,
+    resendCount: 0,
+    lastSentAt: now,
   } as any);
 
   return { raw, tokenDoc };
 }
 
+export type IssueOrResendResult =
+  | { skipped: true; reason: "cooldown" | "max_resends" }
+  | { skipped: false; raw: string; tokenDoc: any };
+
+export async function issueOrResendToken(
+  userId: mongoose.Types.ObjectId | ObjectId | string,
+  type: TokenInputType,
+  expiresMinutes = 10,
+  options: { silentLimit?: boolean } = {},
+): Promise<IssueOrResendResult> {
+  const mappedType = mapType(type);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + expiresMinutes * 60 * 1000);
+
+  // Look at latest unexpired token (including used: true locked-out docs) so exhausting
+  // 5 wrong attempts cannot reset the cooldown or MAX_OTP_RESENDS budget.
+  const latest = await VerifyTokens.findOne({
+    userId,
+    type: mappedType,
+    expiresAt: { $gt: now },
+  } as any).sort({ createdAt: -1 });
+
+  if (latest) {
+    const lastSent = latest.lastSentAt || latest.createdAt;
+    if (now.getTime() - new Date(lastSent).getTime() < OTP_RESEND_COOLDOWN_MS) {
+      if (options.silentLimit) {
+        return { skipped: true, reason: "cooldown" };
+      }
+      throw new AppError(
+        "Please wait before requesting another verification code.",
+        429,
+      );
+    }
+
+    if ((latest.resendCount ?? 0) >= MAX_OTP_RESENDS) {
+      if (options.silentLimit) {
+        return { skipped: true, reason: "max_resends" };
+      }
+      throw new AppError(
+        "Maximum resend attempts reached. Please try again later.",
+        429,
+      );
+    }
+
+    const raw = generateRawToken(type);
+    const hashed = hashWithCrypto(raw);
+    const cooldownCutoff = new Date(now.getTime() - OTP_RESEND_COOLDOWN_MS);
+
+    const updated = await VerifyTokens.findOneAndUpdate(
+      {
+        _id: latest._id,
+        userId,
+        type: mappedType,
+        resendCount: { $lt: MAX_OTP_RESENDS },
+        $or: [
+          { lastSentAt: { $lte: cooldownCutoff } },
+          { lastSentAt: { $exists: false }, createdAt: { $lte: cooldownCutoff } },
+        ],
+      } as any,
+      {
+        $set: {
+          token: hashed,
+          expiresAt,
+          used: false,
+          attempts: 0,
+          lastSentAt: now,
+        },
+        $inc: { resendCount: 1 },
+      },
+      { returnDocument: "after" },
+    );
+
+    if (!updated) {
+      if (options.silentLimit) {
+        return { skipped: true, reason: "cooldown" };
+      }
+      throw new AppError(
+        "Please wait before requesting another verification code.",
+        429,
+      );
+    }
+
+    return { skipped: false, raw, tokenDoc: updated };
+  }
+
+  // Clean up only expired leftovers for this user+type before creating a new record.
+  await VerifyTokens.deleteMany({
+    userId,
+    type: mappedType,
+    expiresAt: { $lte: now },
+  } as any);
+
+  const raw = generateRawToken(type);
+  const hashed = hashWithCrypto(raw);
+
+  try {
+    const tokenDoc = await VerifyTokens.create({
+      userId,
+      token: hashed,
+      type: mappedType,
+      expiresAt,
+      used: false,
+      attempts: 0,
+      resendCount: 0,
+      lastSentAt: now,
+    } as any);
+
+    return { skipped: false, raw, tokenDoc };
+  } catch (err: any) {
+    if (err?.code === 11000) {
+      if (options.silentLimit) {
+        return { skipped: true, reason: "cooldown" };
+      }
+      throw new AppError(
+        "Please wait before requesting another verification code.",
+        429,
+      );
+    }
+    throw err;
+  }
+}
+
 export async function verifyAndConsumeUserOtp(
   userId: mongoose.Types.ObjectId | ObjectId | string,
   rawCode: string,
+  tokenType: TokenTypes = TokenTypes.VERIFICATION,
 ) {
   const now = new Date();
   const activeDoc = await VerifyTokens.findOne({
     userId,
-    type: TokenTypes.VERIFICATION,
+    type: tokenType,
     used: false,
     expiresAt: { $gt: now },
   } as any).sort({ createdAt: -1 });
@@ -69,13 +198,13 @@ export async function verifyAndConsumeUserOtp(
     {
       _id: activeDoc._id,
       userId,
-      type: TokenTypes.VERIFICATION,
+      type: tokenType,
       used: false,
       expiresAt: { $gt: now },
       attempts: { $lt: MAX_OTP_ATTEMPTS },
     } as any,
     { $inc: { attempts: 1 } },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   if (!reserved) {
@@ -112,7 +241,7 @@ export async function verifyAndConsumeUserOtp(
   const consumed = await VerifyTokens.findOneAndDelete({
     _id: reserved._id,
     userId,
-    type: TokenTypes.VERIFICATION,
+    type: tokenType,
     used: false,
     expiresAt: { $gt: new Date() },
   } as any);
@@ -134,7 +263,7 @@ export async function consumeActiveResetToken(rawToken: string) {
       expiresAt: { $gt: new Date() },
     },
     { $set: { used: true, verifiedAt: new Date() } },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   if (!tokenDoc) {
@@ -146,6 +275,7 @@ export async function consumeActiveResetToken(rawToken: string) {
 
 export default {
   createToken,
+  issueOrResendToken,
   verifyAndConsumeUserOtp,
   consumeActiveResetToken,
 };

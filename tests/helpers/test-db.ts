@@ -18,8 +18,16 @@ import WalletTransaction from "../../src/apis/wallet/models/wallet-transaction.m
 import PaymentSplit from "../../src/apis/wallet/models/payment-split.model";
 import PayoutMethod from "../../src/apis/wallet/models/payout-method.model";
 import PayoutRequest from "../../src/apis/wallet/models/payout-request.model";
+import Rating from "../../src/apis/rating/models/rating.model";
+import Report from "../../src/apis/report/models/report.model";
+import PushSubscription from "../../src/apis/notifications/model/push-subscription.model";
 import { ensureSystemWallets } from "../../src/apis/wallet/services/ledger.service";
 import { sentEmailsInTest } from "../../src/apis/auth/services/email.service";
+import { sentSmsInTest } from "../../src/apis/auth/services/sms.service";
+import {
+  sentPushNotificationsInTest,
+  waitForPendingExternalNotifications,
+} from "../../src/apis/notifications/services/external-notification.service";
 import environment from "../../src/config/environment";
 
 export const TEST_MONGODB_URI =
@@ -44,6 +52,9 @@ const ALL_MODELS = [
   PaymentSplit,
   PayoutMethod,
   PayoutRequest,
+  Rating,
+  Report,
+  PushSubscription,
 ];
 
 let indexesSynced = false;
@@ -74,6 +85,7 @@ export const connectTestDb = async () => {
 };
 
 export const disconnectTestDb = async () => {
+  await waitForPendingExternalNotifications();
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
@@ -99,11 +111,15 @@ export const resetTestDatabase = async () => {
     indexesSynced = true;
   }
 
+  await waitForPendingExternalNotifications();
+
   for (const Model of ALL_MODELS) {
     await Model.collection.deleteMany({});
   }
 
   sentEmailsInTest.length = 0;
+  sentSmsInTest.length = 0;
+  sentPushNotificationsInTest.length = 0;
   await ensureSystemWallets();
 };
 

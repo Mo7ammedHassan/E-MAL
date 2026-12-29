@@ -1,11 +1,10 @@
-import { ObjectId } from "mongoose";
 import WishList from "../models/wish-list.model";
 import {
   isVariantSaleActive,
   resolveVariantPrice,
 } from "../../products-and-variants/services/resolve-variant-price.util";
 import { mapWishListResponse } from "../../../utils/response-mappers";
-import { toObjectId } from "../../../utils/to-object-id.util";
+import { buildOwnerFilter, OwnerInput } from "../../../utils/cart-owner.util";
 import { loadActiveVariantPricingMap } from "../../../utils/find-active-variant.util";
 
 const attachWishListPricing = async (list: any, at: Date = new Date()) => {
@@ -46,10 +45,10 @@ const attachWishListPricing = async (list: any, at: Date = new Date()) => {
   return list;
 };
 
-export const getUserWishList = async (userId: ObjectId | string) => {
-  const uid = toObjectId(String(userId), "userId");
+export const getUserWishList = async (owner: OwnerInput) => {
+  const filter = buildOwnerFilter(owner);
 
-  let list = await WishList.findOne({ userId: uid } as any)
+  let list = await WishList.findOne(filter as any)
     .populate("userId", "name email")
     .populate("items.productId", "name slug images")
     .populate("items.storeId", "name logo floor")
@@ -58,8 +57,8 @@ export const getUserWishList = async (userId: ObjectId | string) => {
   if (!list) {
     try {
       list = await WishList.findOneAndUpdate(
-        { userId: uid } as any,
-        { $setOnInsert: { userId: uid, items: [] } },
+        filter as any,
+        { $setOnInsert: { ...filter, items: [] } },
         { upsert: true, returnDocument: "after" },
       )
         .populate("userId", "name email")
@@ -68,7 +67,7 @@ export const getUserWishList = async (userId: ObjectId | string) => {
         .lean();
     } catch (err: any) {
       if (err?.code !== 11000) throw err;
-      list = await WishList.findOne({ userId: uid } as any)
+      list = await WishList.findOne(filter as any)
         .populate("userId", "name email")
         .populate("items.productId", "name slug images")
         .populate("items.storeId", "name logo floor")
@@ -77,5 +76,5 @@ export const getUserWishList = async (userId: ObjectId | string) => {
   }
 
   await attachWishListPricing(list);
-  return mapWishListResponse(list, { includeUser: true });
+  return mapWishListResponse(list, { includeUser: "userId" in filter });
 };

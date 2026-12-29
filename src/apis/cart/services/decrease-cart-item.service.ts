@@ -2,23 +2,32 @@ import { ObjectId } from "mongoose";
 import Cart from "../models/cart.model";
 import AppError from "../../../utils/app-error";
 import { toObjectId } from "../../../utils/to-object-id.util";
+import { buildOwnerFilter, OwnerScope } from "../../../utils/cart-owner.util";
 
-interface DecreaseCartItemParams {
-  userId: ObjectId | string;
+type DecreaseCartItemParams = {
   variantId: ObjectId | string;
   quantity?: number;
-}
+} & (
+  | { userId: ObjectId | string; sessionId?: undefined }
+  | { sessionId: ObjectId | string; userId?: undefined }
+  | { owner: OwnerScope; userId?: undefined; sessionId?: undefined }
+);
 
 export const decreaseCartItem = async (params: DecreaseCartItemParams) => {
-  const { userId, variantId, quantity = 1 } = params;
-  const uid = toObjectId(String(userId), "userId");
+  const { variantId, quantity = 1 } = params;
+  const filter =
+    "owner" in params && params.owner
+      ? buildOwnerFilter(params.owner)
+      : "sessionId" in params && params.sessionId
+        ? buildOwnerFilter({ sessionId: params.sessionId })
+        : buildOwnerFilter({ userId: (params as any).userId });
   const vid = toObjectId(String(variantId), "variantId");
 
   if (!Number.isInteger(quantity) || quantity < 1) {
     throw new AppError("Quantity must be at least 1", 400);
   }
 
-  const cart: any = await Cart.findOne({ userId: uid } as any);
+  const cart: any = await Cart.findOne(filter as any);
   if (!cart) throw new AppError("Cart not found", 404);
 
   const itemIndex = cart.items.findIndex(
@@ -29,7 +38,6 @@ export const decreaseCartItem = async (params: DecreaseCartItemParams) => {
     throw new AppError("Item not found in cart", 404);
   }
 
-  // Allow decreasing/removing stale, deactivated, or deleted product items.
   const item = cart.items[itemIndex];
   item.quantity -= quantity;
 

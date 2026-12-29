@@ -6,6 +6,7 @@ import {
 import { emitNotificationToUser } from "../../../socket/socket.server";
 import { toObjectId } from "../../../utils/to-object-id.util";
 import { mapNotificationResponse } from "../../../utils/response-mappers";
+import { dispatchExternalNotificationChannels } from "./external-notification.service";
 
 export async function createNotification(
   input: CreateNotificationInput,
@@ -24,6 +25,12 @@ export async function createNotification(
 
   const mapped = mapNotificationResponse(notification);
   emitNotificationToUser(String(recipientId), mapped);
+  if (!input.skipExternalChannels) {
+    dispatchExternalNotificationChannels({
+      ...mapped,
+      message: input.externalMessage ?? mapped.message,
+    });
+  }
 
   return mapped as INotification;
 }

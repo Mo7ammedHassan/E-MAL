@@ -25,4 +25,8 @@ export interface CreateNotificationInput {
   type: NotificationEventType;
   entityType: NotificationEntityType;
   entityId: ObjectId | string;
+  /** Safe override text sent to external Email/Web Push channels (prevents leaking OTPs). */
+  externalMessage?: string;
+  /** When true, keep this notification strictly in-app (never dispatch Email or Web Push). */
+  skipExternalChannels?: boolean;
 }

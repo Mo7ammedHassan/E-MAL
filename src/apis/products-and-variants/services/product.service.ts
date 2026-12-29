@@ -172,24 +172,38 @@ export const listProducts = async (params: ListParams) => {
     };
   }
 
+  const andClauses: Record<string, unknown>[] = [];
   if (category) {
+    let targetCategoryId: any = null;
     if (OBJECT_ID_HEX_REGEX.test(category)) {
-      baseMatch.categoryId = new mongoose.Types.ObjectId(category);
+      targetCategoryId = new mongoose.Types.ObjectId(category);
     } else {
       const categoryDoc = await Category.findOne({ slug: category })
         .select("_id")
         .lean();
       if (categoryDoc) {
-        baseMatch.categoryId = categoryDoc._id;
+        targetCategoryId = categoryDoc._id;
       } else {
         return { products: [], total: 0, page, limit };
       }
     }
+    andClauses.push({
+      $or: [
+        { categoryId: targetCategoryId },
+        { categoryIds: targetCategoryId },
+      ],
+    });
   }
 
   if (search) {
     const regex = new RegExp(escapeRegex(search), "i");
-    baseMatch.$or = [{ name: regex }, { description: regex }];
+    andClauses.push({ $or: [{ name: regex }, { description: regex }] });
+  }
+
+  if (andClauses.length === 1) {
+    Object.assign(baseMatch, andClauses[0]);
+  } else if (andClauses.length > 1) {
+    baseMatch.$and = andClauses;
   }
 
   const now = new Date();
@@ -339,10 +353,13 @@ export const listProducts = async (params: ListParams) => {
               brand: 1,
               images: 1,
               categoryId: 1,
+              categoryIds: 1,
               storeId: 1,
               createdAt: 1,
               updatedAt: 1,
               salesCount: 1,
+              averageRating: 1,
+              ratingsCount: 1,
               matchedCount: 1,
               mainVariant: 1,
             },
@@ -375,6 +392,11 @@ export const listProducts = async (params: ListParams) => {
   const storeIds = new Set<string>();
   products.forEach((product: any) => {
     if (product.categoryId) categoryIds.add(String(product.categoryId));
+    if (Array.isArray(product.categoryIds)) {
+      product.categoryIds.forEach((cid: any) => {
+        if (cid) categoryIds.add(String(cid));
+      });
+    }
     if (product.storeId) storeIds.add(String(product.storeId));
   });
 
@@ -398,13 +420,21 @@ export const listProducts = async (params: ListParams) => {
     storeDocs.map((store: any) => [String(store._id), store]),
   );
 
-  const mappedProducts = products.map((product: any) =>
-    mapProductResponse({
+  const mappedProducts = products.map((product: any) => {
+    const resolvedCategoryIds = Array.isArray(product.categoryIds) && product.categoryIds.length > 0
+      ? product.categoryIds
+          .map((cid: any) => categoryMap.get(String(cid)))
+          .filter(Boolean)
+      : product.categoryId && categoryMap.get(String(product.categoryId))
+        ? [categoryMap.get(String(product.categoryId))]
+        : [];
+    return mapProductResponse({
       ...product,
       categoryId: categoryMap.get(String(product.categoryId)) || null,
+      categoryIds: resolvedCategoryIds,
       storeId: storeMap.get(String(product.storeId)) || null,
-    }),
-  );
+    });
+  });
 
   return {
     products: mappedProducts,
@@ -453,6 +483,7 @@ export const getProductBySlug = async (slug: string, storeId?: string) => {
 
   const products = await Product.find(filter)
     .populate("categoryId", "name slug")
+    .populate("categoryIds", "name slug")
     .populate("storeId", "name logo floor")
     .limit(storeId ? 1 : 2)
     .lean();

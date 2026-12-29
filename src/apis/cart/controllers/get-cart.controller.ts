@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import * as cartService from "../services/cart.service";
-import AppError from "../../../utils/app-error";
+import { resolveOwnerFromRequest } from "../../../utils/cart-owner.util";
 
 const getCart: any = async (
   req: Request,
@@ -8,10 +8,8 @@ const getCart: any = async (
   next: NextFunction,
 ) => {
   try {
-    const userId = req.user?.id;
-    if (!userId) throw new AppError("Unauthorized", 401);
-
-    const cart = await cartService.getUserCart(userId);
+    const owner = resolveOwnerFromRequest(req);
+    const cart = await cartService.getUserCart(owner);
     res.status(200).json({ status: "success", data: cart });
   } catch (err: any) {
     next(err);

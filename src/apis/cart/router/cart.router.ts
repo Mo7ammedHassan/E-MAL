@@ -1,5 +1,5 @@
 import { Router } from "express";
-import authorized from "../../../middlewares/authentication";
+import authOrGuest from "../../../middlewares/auth-or-guest";
 import validate from "../../../middlewares/validate-body.middleware";
 import validateParams from "../../../middlewares/validate-params.middleware";
 import {
@@ -15,8 +15,8 @@ import clearCart from "../controllers/clear-cart.controller";
 
 const cartRouter = Router();
 
-// All routes require authentication because cart is per-user.
-cartRouter.use(authorized);
+// Supports both authenticated users and active guest sessions.
+cartRouter.use(authOrGuest);
 
 cartRouter.get("/", getCart);
 cartRouter.post("/item", validate(addCartItemSchema), addCartItem);

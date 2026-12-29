@@ -2,20 +2,23 @@ import { ObjectId } from "mongoose";
 import Cart from "../models/cart.model";
 import AppError from "../../../utils/app-error";
 import { findActiveVariant } from "../../../utils/find-active-variant.util";
-import { toObjectId } from "../../../utils/to-object-id.util";
+import { buildOwnerFilter, OwnerScope } from "../../../utils/cart-owner.util";
 import { MAX_CART_ITEM_QUANTITY } from "../validations/cart.validation";
 
-interface AddCartItemParams {
-  userId: ObjectId | string;
+type AddCartItemParams = {
   variantId: ObjectId | string;
   quantity?: number;
-}
+} & (
+  | { userId: ObjectId | string; sessionId?: undefined }
+  | { sessionId: ObjectId | string; userId?: undefined }
+  | { owner: OwnerScope; userId?: undefined; sessionId?: undefined }
+);
 
-const ensureCartExists = async (uid: any) => {
+const ensureCartExists = async (filter: { userId: any } | { sessionId: any }) => {
   try {
     await Cart.findOneAndUpdate(
-      { userId: uid } as any,
-      { $setOnInsert: { userId: uid, items: [] } },
+      filter as any,
+      { $setOnInsert: { ...filter, items: [] } },
       { upsert: true, returnDocument: "after" },
     );
   } catch (err: any) {
@@ -24,7 +27,14 @@ const ensureCartExists = async (uid: any) => {
 };
 
 export const addItemToCart = async (params: AddCartItemParams) => {
-  const { userId, variantId, quantity = 1 } = params;
+  const { variantId, quantity = 1 } = params;
+  const filter =
+    "owner" in params && params.owner
+      ? buildOwnerFilter(params.owner)
+      : "sessionId" in params && params.sessionId
+        ? buildOwnerFilter({ sessionId: params.sessionId })
+        : buildOwnerFilter({ userId: (params as any).userId });
+
   if (!Number.isInteger(quantity) || quantity < 1) {
     throw new AppError("Quantity must be at least 1", 400);
   }
@@ -35,7 +45,6 @@ export const addItemToCart = async (params: AddCartItemParams) => {
     );
   }
 
-  const uid = toObjectId(String(userId), "userId");
   const { productId, variant, storeId, vid } = await findActiveVariant(variantId);
 
   const trackInventory = variant.trackInventory !== false;
@@ -52,13 +61,12 @@ export const addItemToCart = async (params: AddCartItemParams) => {
     ? Math.min(MAX_CART_ITEM_QUANTITY, availableStock)
     : MAX_CART_ITEM_QUANTITY;
 
-  await ensureCartExists(uid);
+  await ensureCartExists(filter);
 
-  // Attempt atomic increment if variant already exists and stays within cap.
   const tryIncrement = () =>
     Cart.findOneAndUpdate(
       {
-        userId: uid,
+        ...filter,
         items: {
           $elemMatch: {
             variantId: vid,
@@ -73,10 +81,9 @@ export const addItemToCart = async (params: AddCartItemParams) => {
   const incremented = await tryIncrement();
   if (incremented) return incremented;
 
-  // Attempt atomic push only if variant is not already present.
   const pushed = await Cart.findOneAndUpdate(
     {
-      userId: uid,
+      ...filter,
       "items.variantId": { $ne: vid },
     } as any,
     {
@@ -93,7 +100,6 @@ export const addItemToCart = async (params: AddCartItemParams) => {
   );
   if (pushed) return pushed;
 
-  // Another concurrent request pushed the variant between our checks; retry increment once.
   const retried = await tryIncrement();
   if (retried) return retried;
 

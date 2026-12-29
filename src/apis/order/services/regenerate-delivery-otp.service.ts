@@ -41,6 +41,7 @@ export const regenerateDeliveryOtp = async (
     recipientId: String(order.userId),
     title: "New Delivery Confirmation Code",
     message: `Your new confirmation code for order ${String(order._id)} is ${otp.code}. Share it with the rider upon receipt.`,
+    skipExternalChannels: true,
     type: NotificationEvent.out_for_delivery,
     entityType: NotificationEntityType.order,
     entityId: order._id as any,

@@ -1,11 +1,8 @@
 import fs from "fs/promises";
 import path from "path";
 import User from "../models/user.model";
-import VerifyTokens, { TokenTypes } from "../models/verify-tokens.model";
 import { sendEmail } from "./email.service";
-import { createToken } from "./token.service";
-
-const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+import { issueOrResendToken } from "./token.service";
 
 async function sendCodeEmailVerification(email: string) {
   const user = await User.findOne({ email });
@@ -18,29 +15,18 @@ async function sendCodeEmailVerification(email: string) {
     return;
   }
 
-  const cooldownCutoff = new Date(Date.now() - OTP_RESEND_COOLDOWN_MS);
-  const recentToken = await VerifyTokens.findOne({
-    userId: user._id,
-    type: TokenTypes.VERIFICATION,
-    expiresAt: { $gt: new Date() },
-    createdAt: { $gt: cooldownCutoff },
-  } as any).lean();
-  if (recentToken) {
+  const issued = await issueOrResendToken(user._id, "verify", 10, {
+    silentLimit: true,
+  });
+  if (issued.skipped) {
     return;
   }
-
-  await VerifyTokens.deleteMany({
-    userId: user._id,
-    type: TokenTypes.VERIFICATION,
-  });
-
-  const { raw: verifyCode } = await createToken(user._id, "verify", 10);
 
   const templatePath = path.join(__dirname, "../templates/email.template.html");
   let emailTemplate = await fs.readFile(templatePath, "utf-8");
   emailTemplate = emailTemplate.replace(
     /{{\s*VerifyCode\s*}}/g,
-    String(verifyCode),
+    String(issued.raw),
   );
 
   await sendEmail({

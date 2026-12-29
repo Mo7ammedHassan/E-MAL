@@ -73,6 +73,7 @@ interface IProduct extends Document {
   description?: string
   brand?: string
   categoryId: ObjectId
+  categoryIds: ObjectId[]
   basePrice?: number
   variants: IVariant[]
   defaultVariantId?: ObjectId
@@ -81,6 +82,8 @@ interface IProduct extends Document {
   storeId: ObjectId
   isActive: boolean
   salesCount: number
+  averageRating: number
+  ratingsCount: number
   createdAt: Date
   updatedAt: Date
 }
@@ -101,6 +104,11 @@ const productSchema = new Schema<IProduct>({
     required: true
   },
 
+  categoryIds: {
+    type: [{ type: Schema.Types.ObjectId, ref: "Category" }],
+    default: [],
+  },
+
   basePrice: Number,
 
   variants: [variantSchema],
@@ -119,12 +127,36 @@ const productSchema = new Schema<IProduct>({
     required: true
   },
 
-  salesCount: { type: Number, default: 0 }
+  salesCount: { type: Number, default: 0 },
+
+  averageRating: { type: Number, default: 0, min: 0, max: 5 },
+
+  ratingsCount: { type: Number, default: 0, min: 0 }
 
 },{
   timestamps:true,
   optimisticConcurrency: true
 })
+
+productSchema.pre("validate", function () {
+  if (!this.categoryId) return;
+  const seen = new Set<string>();
+  const normalized: any[] = [];
+  const pushUnique = (id: any) => {
+    if (!id) return;
+    const key = String(id);
+    if (seen.has(key)) return;
+    seen.add(key);
+    normalized.push(id);
+  };
+  pushUnique(this.categoryId);
+  if (Array.isArray(this.categoryIds)) {
+    for (const cid of this.categoryIds) {
+      pushUnique(cid);
+    }
+  }
+  this.categoryIds = normalized.slice(0, 5);
+});
 
 
 /* ---------------- INDEXES ---------------- */
@@ -134,6 +166,8 @@ productSchema.index({ slug: 1, storeId: 1 }, { unique: true })
 productSchema.index({ "variants.sku": 1 , storeId: 1 }, { unique: true })
 
 productSchema.index({ categoryId: 1, isActive: 1 })
+
+productSchema.index({ categoryIds: 1, isActive: 1 })
 
 productSchema.index({
   "variants.attributes.name":1,
