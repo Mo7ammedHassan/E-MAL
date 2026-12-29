@@ -1,13 +1,25 @@
 import { z } from "zod";
 
+const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+
+const parseOptionalBooleanQuery = (value: unknown) => {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "") return undefined;
+    if (normalized === "true") return true;
+    if (normalized === "false") return false;
+  }
+  return value;
+};
+
 const attributeSchema = z.object({
   name: z.string().min(1),
   value: z.string().min(1),
 });
 
-// 1) نعرّف الـ shape كسجل عادي (بدون _id)
 const variantShape = {
-  sku: z.string().min(1),
+  sku: z.string().trim().min(1),
   price: z.number().min(0),
   salePrice: z.number().min(0).optional(),
   saleStartAt: z.coerce.date().optional(),
@@ -18,13 +30,12 @@ const variantShape = {
   attributes: z.array(attributeSchema).optional(),
 };
 
-// 2) نكتب دالة الـ refine مشتركة علشان نعيد استخدامها
 function variantRefinement(variant: any, ctx: z.RefinementCtx) {
-  if (variant.salePrice !== undefined && variant.salePrice > variant.price) {
+  if (variant.salePrice !== undefined && variant.salePrice >= variant.price) {
     ctx.addIssue({
       code: "custom",
       path: ["salePrice"],
-      message: "salePrice must be less than or equal to price",
+      message: "salePrice must be less than price",
     });
   }
 
@@ -57,23 +68,23 @@ function variantRefinement(variant: any, ctx: z.RefinementCtx) {
   }
 }
 
-// 3) نعمل schema للـ variant اللي بيحتوي _id (لـ update/DB)
 export const storeProductVariantSchema = z
-  .object({ ...variantShape, _id: z.string().optional() })
+  .object({
+    ...variantShape,
+    _id: z.string().regex(OBJECT_ID_HEX_REGEX, "Invalid variant _id").optional(),
+  })
   .superRefine(variantRefinement);
 
-// 4) نعمل schema لإنشاء الـ variant (بدون _id) — نفس الـ refine
 export const createStoreProductVariantSchema = z
   .object({ ...variantShape })
   .superRefine(variantRefinement);
 
-// 5) ونستخدمها في الـ product schemas
 export const createStoreProductSchema = z.object({
-  name: z.string().min(1),
-  slug: z.string().min(1).optional(),
+  name: z.string().trim().min(1),
+  slug: z.string().trim().min(1).optional(),
   description: z.string().optional(),
   brand: z.string().optional(),
-  categoryId: z.string().min(1),
+  categoryId: z.string().regex(OBJECT_ID_HEX_REGEX, "Invalid categoryId"),
   basePrice: z.number().min(0).optional(),
   variants: z.array(createStoreProductVariantSchema).min(1),
   defaultVariantId: z.string().optional(),
@@ -82,10 +93,13 @@ export const createStoreProductSchema = z.object({
 });
 
 export const updateStoreProductSchema = z.object({
-  name: z.string().min(1).optional(),
+  name: z.string().trim().min(1).optional(),
   description: z.string().optional(),
   brand: z.string().optional(),
-  categoryId: z.string().min(1).optional(),
+  categoryId: z
+    .string()
+    .regex(OBJECT_ID_HEX_REGEX, "Invalid categoryId")
+    .optional(),
   basePrice: z.number().min(0).optional(),
   variants: z.array(storeProductVariantSchema).optional(),
   addVariant: createStoreProductVariantSchema.optional(),
@@ -96,19 +110,22 @@ export const updateStoreProductSchema = z.object({
 });
 
 export const storeIdParamsSchema = z.object({
-  storeId: z.string().min(1),
+  storeId: z.string().regex(OBJECT_ID_HEX_REGEX, "Invalid storeId"),
 });
 
 export const storeProductParamsSchema = z.object({
-  storeId: z.string().min(1),
-  productId: z.string().min(1),
+  storeId: z.string().regex(OBJECT_ID_HEX_REGEX, "Invalid storeId"),
+  productId: z.string().regex(OBJECT_ID_HEX_REGEX, "Invalid productId"),
 });
 
 export const storeProductsQuerySchema = z.object({
-  search: z.string().optional(),
+  search: z.string().max(100, "Search query is too long").optional(),
   page: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
-  isActive: z.coerce.boolean().optional(),
+  isActive: z.preprocess(
+    parseOptionalBooleanQuery,
+    z.boolean().optional(),
+  ),
 });
 
 export type CreateStoreProductInput = z.infer<typeof createStoreProductSchema>;

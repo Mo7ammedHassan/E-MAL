@@ -6,10 +6,14 @@ import { toObjectId } from "../../../utils/to-object-id.util";
 
 const getStoreById = async (storeId: string): Promise<IStoreResponse> => {
   const sid = toObjectId(storeId, "storeId");
-    const store = await Store.findById(sid)
-      .populate("categoryId", "name slug")
-      .populate("ownerId", "name email")
-      .lean();
+  const store = await Store.findOne({
+    _id: sid,
+    isActive: true,
+    deletedAt: null,
+  } as any)
+    .populate("categoryId", "name slug")
+    .lean();
+
   if (!store) {
     throw new AppError("Store not found", 404);
   }

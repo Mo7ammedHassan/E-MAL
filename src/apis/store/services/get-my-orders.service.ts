@@ -1,35 +1,32 @@
 import Order from "../../order/models/order.model";
 import mongoose, { ObjectId } from "mongoose";
+import { Role } from "../../auth/models/user.model";
 import { ensureStoreForOwner } from "../products/services/shared/ensure-store-for-owner.util";
-import {
-  mapOrderResponse,
-  mapStoreOrderResponse,
-} from "../../../utils/response-mappers";
+import { mapStoreOrderResponse } from "../../../utils/response-mappers";
 import { toStoreScopedOrder } from "../../order/services/order-shared.service";
 
 /**
- * Get orders for a specific store (owner only)
+ * Get orders for a specific store (owner/admin).
  */
 export const getMyOrders = async (
   storeId: ObjectId | string,
   ownerId: ObjectId | string,
+  userRole?: Role,
 ): Promise<any[]> => {
-  try {
-    const { sid } = await ensureStoreForOwner(String(storeId), ownerId);
-    const orders = await Order.find({
-      "stores.storeId": sid as any,
-    })
-      .populate("userId", "name email")
-      .sort({ createdAt: -1 })
-      .lean();
+  const { sid } = await ensureStoreForOwner(
+    String(storeId),
+    ownerId,
+    userRole,
+  );
+  const orders = await Order.find({
+    "stores.storeId": sid as any,
+  })
+    .sort({ createdAt: -1 })
+    .lean();
 
-    return orders.map((order) =>
-      // produce a strict store-scoped view (no global sensitive fields)
-      mapStoreOrderResponse(toStoreScopedOrder(order, sid), sid),
-    );
-  } catch (error: any) {
-    throw error;
-  }
+  return orders.map((order) =>
+    mapStoreOrderResponse(toStoreScopedOrder(order, sid), sid),
+  );
 };
 
 /**
@@ -38,17 +35,11 @@ export const getMyOrders = async (
 export const getOrderCount = async (
   storeId: ObjectId | string,
 ): Promise<number> => {
-  try {
-    const objectId =
-      typeof storeId === "string"
-        ? new mongoose.Types.ObjectId(storeId)
-        : storeId;
-    const count = await Order.countDocuments({
-      "stores.storeId": objectId as any,
-    });
-
-    return count;
-  } catch (error: any) {
-    throw error;
-  }
+  const objectId =
+    typeof storeId === "string"
+      ? new mongoose.Types.ObjectId(storeId)
+      : storeId;
+  return Order.countDocuments({
+    "stores.storeId": objectId as any,
+  });
 };

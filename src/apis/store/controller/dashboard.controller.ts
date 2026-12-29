@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { getStoreDashboard } from "../services/store-stats.service";
+import { ensureStoreForOwner } from "../products/services/shared/ensure-store-for-owner.util";
 import AppError from "../../../utils/app-error";
 
 export const getDashboardHandler = async (
@@ -10,13 +11,11 @@ export const getDashboardHandler = async (
   try {
     const user = req.user;
     if (!user) throw new AppError("Unauthorized", 401);
-    // determine store(s) owned by this user
-    const Store = require("../models/store.model").default;
-    const store = await Store.findOne({ ownerId: user.id });
-    if (!store) {
-      throw new AppError("You do not own a store", 404);
-    }
-    const stats = await getStoreDashboard(store._id);
+
+    const storeId = String(req.params.storeId || "");
+    const { sid } = await ensureStoreForOwner(storeId, user.id, user.role);
+    const stats = await getStoreDashboard(sid);
+
     res.status(200).json({ status: "success", data: stats });
   } catch (err: any) {
     next(err);

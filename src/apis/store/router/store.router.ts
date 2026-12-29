@@ -3,22 +3,25 @@ import createStore from "../controller/create-store.controller";
 import { getDashboardHandler } from "../controller/dashboard.controller";
 import { listAllStores } from "../controller/get-all-stores.controller";
 import { listStoresByCategory } from "../controller/get-stores-by-category.controller";
-import { getMyStoreHandler } from "../controller/get-my-store.controller";
 import { getMyStoreByOwnerHandler } from "../controller/get-my-store-by-owner.controller";
 import { updateMyStoreHandler } from "../controller/update-store.controller";
 import { getMyOrdersHandler } from "../controller/get-my-orders.controller";
 import { getMyOrderHandler } from "../controller/get-my-order.controller";
 import { updateMyOrderHandler } from "../controller/update-my-order.controller";
-import {
-  softDeleteStoreHandler,
-  hardDeleteStoreHandler,
-} from "../controller/delete-store.controller";
+import { hardDeleteStoreHandler } from "../controller/delete-store.controller";
 import authorized from "../../../middlewares/authentication";
 import { isAuthorized } from "../../../middlewares/authorized";
 import { Role } from "../../auth/models/user.model";
-import { createStoreSchema } from "../validations/create-store.validation";
+import {
+  createStoreSchema,
+  storeCategoryParamsSchema,
+  storeIdParamSchema,
+  storeOrderParamsSchema,
+  updateStoreSchema,
+} from "../validations/create-store.validation";
 import { updateStoreOrderSchema } from "../validations/store-order.validation";
 import validate from "../../../middlewares/validate-body.middleware";
+import validateParams from "../../../middlewares/validate-params.middleware";
 import {
   createStoreProductHandler,
   deleteMyStoreProductHandler,
@@ -27,10 +30,10 @@ import {
   listMyStoreProductsHandler,
   listStoreProductsPublicHandler,
   updateMyStoreProductHandler,
-
 } from "../products/controllers";
 import {
   createStoreProductSchema,
+  storeProductParamsSchema,
   updateStoreProductSchema,
 } from "../products/validations/store-product.validation";
 import getStoreByIdHandler from "../controller/get-store-by-id.controller";
@@ -39,38 +42,55 @@ const storeRouter = Router();
 
 /* Public */
 storeRouter.get("/", listAllStores);
-storeRouter.get("/category/:categoryId", listStoresByCategory);
+storeRouter.get(
+  "/category/:categoryId",
+  validateParams(storeCategoryParamsSchema),
+  listStoresByCategory,
+);
 
-/* Admin (must be before /:storeId) */
+/* Admin & Owner static routes (MUST be before /:storeId) */
 storeRouter.get("/admin", authorized, isAuthorized(Role.ADMIN), listAllStores);
 
+storeRouter.get(
+  "/my-store",
+  authorized,
+  isAuthorized(Role.OWNER, Role.ADMIN),
+  getMyStoreByOwnerHandler,
+);
 
 /* Public Store */
-storeRouter.get("/:storeId", getStoreByIdHandler);
-storeRouter.get("/:storeId/products", listStoreProductsPublicHandler);
-storeRouter.get("/:storeId/products/:productId", getStoreProductPublicHandler);
+storeRouter.get(
+  "/:storeId",
+  validateParams(storeIdParamSchema),
+  getStoreByIdHandler,
+);
+storeRouter.get(
+  "/:storeId/products",
+  validateParams(storeIdParamSchema),
+  listStoreProductsPublicHandler,
+);
+storeRouter.get(
+  "/:storeId/products/:productId",
+  validateParams(storeProductParamsSchema),
+  getStoreProductPublicHandler,
+);
 
 storeRouter.post(
   "/",
   authorized,
   isAuthorized(Role.ADMIN),
   validate(createStoreSchema),
-  createStore
+  createStore,
 );
 
 /* Store Settings */
-storeRouter.get(
-  "/my-store",
-  authorized,
-  isAuthorized(Role.OWNER, Role.ADMIN),
-  getMyStoreByOwnerHandler
-);
-
 storeRouter.patch(
   "/:storeId/manage/settings",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
-  updateMyStoreHandler
+  validateParams(storeIdParamSchema),
+  validate(updateStoreSchema),
+  updateMyStoreHandler,
 );
 
 /* Store Dashboard */
@@ -78,77 +98,85 @@ storeRouter.get(
   "/:storeId/manage/dashboard",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
-  getDashboardHandler
+  validateParams(storeIdParamSchema),
+  getDashboardHandler,
 );
 
 storeRouter.delete(
   "/:storeId/manage/delete",
   authorized,
   isAuthorized(Role.ADMIN),
-  hardDeleteStoreHandler
+  validateParams(storeIdParamSchema),
+  hardDeleteStoreHandler,
 );
 
 /* Store Products Management */
-
 storeRouter.get(
   "/:storeId/manage/products",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
-  listMyStoreProductsHandler
+  validateParams(storeIdParamSchema),
+  listMyStoreProductsHandler,
 );
 
 storeRouter.get(
   "/:storeId/manage/products/:productId",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
-  getMyStoreProductHandler
+  validateParams(storeProductParamsSchema),
+  getMyStoreProductHandler,
 );
 
 storeRouter.post(
   "/:storeId/manage/products",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
+  validateParams(storeIdParamSchema),
   validate(createStoreProductSchema),
-  createStoreProductHandler
+  createStoreProductHandler,
 );
 
 storeRouter.patch(
   "/:storeId/manage/products/:productId",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
+  validateParams(storeProductParamsSchema),
   validate(updateStoreProductSchema),
-  updateMyStoreProductHandler
+  updateMyStoreProductHandler,
 );
 
 storeRouter.delete(
   "/:storeId/manage/products/:productId",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
-  deleteMyStoreProductHandler
+  validateParams(storeProductParamsSchema),
+  deleteMyStoreProductHandler,
 );
 
 /* Orders */
-
 storeRouter.get(
   "/:storeId/manage/orders",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
-  getMyOrdersHandler
+  validateParams(storeIdParamSchema),
+  getMyOrdersHandler,
 );
 
 storeRouter.get(
   "/:storeId/manage/orders/:orderId",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
-  getMyOrderHandler
+  validateParams(storeOrderParamsSchema),
+  getMyOrderHandler,
 );
 
 storeRouter.patch(
   "/:storeId/manage/orders/:orderId",
   authorized,
   isAuthorized(Role.OWNER, Role.ADMIN),
+  validateParams(storeOrderParamsSchema),
   validate(updateStoreOrderSchema),
-  updateMyOrderHandler
+  updateMyOrderHandler,
 );
 
 export default storeRouter;

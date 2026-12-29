@@ -1,9 +1,11 @@
 import { Router } from "express";
 import validate from "../../../middlewares/validate-body.middleware";
+import validateParams from "../../../middlewares/validate-params.middleware";
 import authorized from "../../../middlewares/authentication";
 import { isAuthorized } from "../../../middlewares/authorized";
 import { Role } from "../../auth/models/user.model";
 import {
+  categoryIdParamsSchema,
   createCategorySchema,
   updateCategorySchema,
   replaceCategorySchema,
@@ -28,12 +30,18 @@ categoryRouter.get("/", listCategories);
 /**
  * Specific routes (before :id routes)
  */
-categoryRouter.get("/:id/usage", getCategoryUsage);
+categoryRouter.get(
+  "/:id/usage",
+  authorized,
+  isAuthorized(Role.ADMIN),
+  validateParams(categoryIdParamsSchema),
+  getCategoryUsage,
+);
 
 /**
  * Generic routes by ID
  */
-categoryRouter.get("/:id", getCategory);
+categoryRouter.get("/:id", validateParams(categoryIdParamsSchema), getCategory);
 
 /**
  * Admin only routes
@@ -50,6 +58,7 @@ categoryRouter.patch(
   "/:id",
   authorized,
   isAuthorized(Role.ADMIN),
+  validateParams(categoryIdParamsSchema),
   validate(updateCategorySchema),
   updateCategoryHandler,
 );
@@ -58,6 +67,7 @@ categoryRouter.post(
   "/:id/replace",
   authorized,
   isAuthorized(Role.ADMIN),
+  validateParams(categoryIdParamsSchema),
   validate(replaceCategorySchema),
   replaceCategoryHandler,
 );
@@ -66,6 +76,7 @@ categoryRouter.delete(
   "/:id",
   authorized,
   isAuthorized(Role.ADMIN),
+  validateParams(categoryIdParamsSchema),
   deleteCategory,
 );
 

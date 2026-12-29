@@ -16,7 +16,12 @@ export const createStoreProductHandler: RequestHandler = async (
     if (!userId) throw new AppError("Unauthorized", 401);
 
     const { storeId } = storeIdParamsSchema.parse(req.params);
-    const product = await createStoreProduct(storeId, req.body, userId);
+    const product = await createStoreProduct(
+      storeId,
+      req.body,
+      userId,
+      req.user?.role,
+    );
 
     res.status(201).json({ status: "success", data: { product } });
   } catch (err) {

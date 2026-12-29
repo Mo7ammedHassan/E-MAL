@@ -26,11 +26,16 @@ export const isVariantSaleActive = (
   const saleStartAt = toDate(variant.saleStartAt);
   const saleEndAt = toDate(variant.saleEndAt);
 
-  if (saleStartAt && at < saleStartAt) {
+  // Reject missing or invalid sale window dates when salePrice is set.
+  if (!saleStartAt || !saleEndAt) {
     return false;
   }
 
-  if (saleEndAt && at > saleEndAt) {
+  if (saleStartAt >= saleEndAt) {
+    return false;
+  }
+
+  if (at < saleStartAt || at > saleEndAt) {
     return false;
   }
 
@@ -41,5 +46,7 @@ export const resolveVariantPrice = (
   variant: VariantPricingInput,
   at: Date = new Date(),
 ): number => {
-  return isVariantSaleActive(variant, at) ? Number(variant.salePrice) : Number(variant.price);
+  return isVariantSaleActive(variant, at)
+    ? Number(variant.salePrice)
+    : Number(variant.price);
 };

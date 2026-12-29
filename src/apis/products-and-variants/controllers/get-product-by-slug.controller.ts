@@ -11,7 +11,11 @@ const getProductBySlug: any = async (
     const slug = String(req.params.slug);
     if (!slug) throw new AppError("Missing slug", 400);
     const storeId =
-      typeof req.query.storeId === "string"? req.query.storeId: undefined;
+      typeof req.query.storeId === "string"
+        ? req.query.storeId
+        : typeof req.query.shopId === "string"
+          ? req.query.shopId
+          : undefined;
     const product = await productService.getProductBySlug(slug, storeId);
     res.status(200).json({ status: "success", data: { product } });
   } catch (err: any) {

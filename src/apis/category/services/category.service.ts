@@ -1,7 +1,10 @@
 import mongoose, { ObjectId } from "mongoose";
 import Category from "../models/category.model";
+import Store from "../../store/models/store.model";
+import { Product } from "../../products-and-variants/model/products-and-variants.model";
 import AppError from "../../../utils/app-error";
 import createSlugFromName from "../../../utils/create-slug-from-name";
+import { escapeRegex } from "../../../utils/escape-regex.util";
 import { mapCategoryResponse } from "../../../utils/response-mappers";
 import {
   ICreateCategory,
@@ -10,222 +13,274 @@ import {
 } from "../types/category.types";
 
 /**
+ * Walks parentId chain starting from `candidateParentId` to detect whether
+ * `targetCategoryId` is an ancestor (which would create a cycle).
+ */
+const assertNoCategoryCycle = async (
+  targetCategoryId: string,
+  candidateParentId: string,
+  session?: mongoose.ClientSession,
+) => {
+  if (candidateParentId === targetCategoryId) {
+    throw new AppError("Category cannot be its own parent", 400);
+  }
+
+  const visited = new Set<string>([targetCategoryId]);
+  let cursor: string | null = candidateParentId;
+
+  while (cursor) {
+    if (visited.has(cursor)) {
+      throw new AppError("Circular category hierarchy is not allowed", 400);
+    }
+    visited.add(cursor);
+
+    const query = Category.findById(cursor).select("parentId").lean();
+    if (session) {
+      query.session(session);
+    }
+    const node: any = await query;
+    if (!node) {
+      break;
+    }
+    cursor = node.parentId ? String(node.parentId) : null;
+  }
+};
+
+/**
  * Get all categories sorted alphabetically
  */
 export const getAllCategories = async () => {
-  try {
-    const categories = await Category.find()
-      .populate("parentId", "name slug")
-      .sort({ name: 1 })
-      .lean();
-    return categories.map(mapCategoryResponse);
-  } catch (error: any) {
-    throw error;
-  }
+  const categories = await Category.find()
+    .populate("parentId", "name slug")
+    .sort({ name: 1 })
+    .lean();
+  return categories.map(mapCategoryResponse);
 };
 
 /**
  * Get category by ID
  */
-export const getCategoryById = async (categoryId: ObjectId) => {
-  try {
-    const category = await Category.findById(categoryId)
-      .populate("parentId", "name slug")
-      .lean();
+export const getCategoryById = async (categoryId: ObjectId | string) => {
+  const category = await Category.findById(categoryId)
+    .populate("parentId", "name slug")
+    .lean();
 
-    if (!category) {
-      throw new AppError("Category not found", 404);
-    }
-
-    return mapCategoryResponse(category);
-  } catch (error: any) {
-    throw error;
+  if (!category) {
+    throw new AppError("Category not found", 404);
   }
+
+  return mapCategoryResponse(category);
 };
 
 /**
  * Create new category
  */
 export const createNewCategory = async (data: ICreateCategory) => {
-  try {
-    // Check if category with same name exists
-    const existingCategory = await Category.findOne({
-      name: new RegExp(`^${data.name}$`, "i"),
-    });
+  const trimmedName = data.name.trim();
+  const existingCategory = await Category.findOne({
+    name: new RegExp(`^${escapeRegex(trimmedName)}$`, "i"),
+  });
 
-    if (existingCategory) {
-      throw new AppError("Category with this name already exists", 400);
-    }
-
-    // If parentId provided, verify it exists
-    if (data.parentId) {
-      const parentExists = await Category.findById(data.parentId);
-      if (!parentExists) {
-        throw new AppError("Parent category does not exist", 404);
-      }
-    }
-
-    const slug = createSlugFromName(data.name);
-
-    const category = await Category.create({
-      name: data.name,
-      slug,
-      ...(data.parentId && { parentId: data.parentId }),
-    });
-
-    return category;
-  } catch (error: any) {
-    throw error;
+  if (existingCategory) {
+    throw new AppError("Category with this name already exists", 400);
   }
+
+  if (data.parentId) {
+    const parentExists = await Category.findById(data.parentId);
+    if (!parentExists) {
+      throw new AppError("Parent category does not exist", 404);
+    }
+  }
+
+  const slug = createSlugFromName(trimmedName);
+  if (!slug) {
+    throw new AppError("Invalid category name for slug generation", 400);
+  }
+
+  const category = await Category.create({
+    name: trimmedName,
+    slug,
+    ...(data.parentId && { parentId: data.parentId }),
+  });
+
+  return category;
 };
 
 /**
- * Update category (rename)
+ * Update category (rename / reparent with cycle guard)
  */
 export const updateCategory = async (
-  categoryId: ObjectId,
+  categoryId: ObjectId | string,
   data: IUpdateCategory,
 ) => {
-  try {
-    const category = await Category.findById(categoryId);
+  const category = await Category.findById(categoryId);
 
-    if (!category) {
-      throw new AppError("Category not found", 404);
-    }
+  if (!category) {
+    throw new AppError("Category not found", 404);
+  }
 
-    // Check if new name already exists (if name is being changed)
-    if (data.name && data.name !== category.name) {
+  if (data.name) {
+    const trimmedName = data.name.trim();
+    if (trimmedName !== category.name) {
       const existingCategory = await Category.findOne({
-        name: new RegExp(`^${data.name}$`, "i"),
-        _id: { $ne: categoryId },
-      });
+        name: new RegExp(`^${escapeRegex(trimmedName)}$`, "i"),
+        _id: { $ne: category._id },
+      } as any);
 
       if (existingCategory) {
         throw new AppError("Category with this name already exists", 400);
       }
 
-      category.name = data.name;
-      category.slug = createSlugFromName(data.name);
-    }
-
-    // Update parent if provided
-    if (data.parentId) {
-      const parentExists = await Category.findById(data.parentId);
-      if (!parentExists) {
-        throw new AppError("Parent category does not exist", 404);
+      const nextSlug = createSlugFromName(trimmedName);
+      if (!nextSlug) {
+        throw new AppError("Invalid category name for slug generation", 400);
       }
-      category.parentId = data.parentId;
+
+      category.name = trimmedName;
+      category.slug = nextSlug;
+    }
+  }
+
+  if (data.parentId) {
+    const parentExists = await Category.findById(data.parentId);
+    if (!parentExists) {
+      throw new AppError("Parent category does not exist", 404);
     }
 
-    await category.save();
-    return category;
-  } catch (error: any) {
-    throw error;
+    await assertNoCategoryCycle(String(categoryId), String(data.parentId));
+    category.parentId = data.parentId;
   }
+
+  await category.save();
+  return category;
 };
 
 /**
- * Replace category - move all usages to new category then delete old
- * This function needs Product and Store models to be updated
+ * Replace category atomically: migrate stores, products, and subcategories
+ * to the replacement category, then delete the old category.
  */
 export const replaceCategory = async (
-  categoryId: ObjectId,
+  categoryId: ObjectId | string,
   replacementData: IReplaceCategory,
 ) => {
-  try {
-    const oldCategory = await Category.findById(categoryId);
+  const oldIdStr = String(categoryId);
+  const newIdStr = String(replacementData.replacementCategoryId);
 
-    if (!oldCategory) {
-      throw new AppError("Category to be replaced not found", 404);
-    }
-
-    const newCategory = await Category.findById(
-      replacementData.replacementCategoryId,
-    );
-
-    if (!newCategory) {
-      throw new AppError("Replacement category not found", 404);
-    }
-
-    if (
-      categoryId.toString() === replacementData.replacementCategoryId.toString()
-    ) {
-      throw new AppError("Cannot replace category with itself", 400);
-    }
-
-    // Note: This function assumes that Product and Store models will handle the migration
-    // Here we just verify both categories exist and return the replacement ID
-    // The actual data migration should be done in the controller or a separate migration service
-
-    return {
-      oldCategoryId: categoryId,
-      newCategoryId: replacementData.replacementCategoryId,
-      oldCategoryName: oldCategory.name,
-      newCategoryName: newCategory.name
-    };
-  } catch (error: any) {
-    throw error;
+  if (oldIdStr === newIdStr) {
+    throw new AppError("Cannot replace category with itself", 400);
   }
-};
 
-/**
- * Check if category is being used
- */
-export const checkCategoryUsage = async (categoryId: ObjectId) => {
+  const oldObjectId = new mongoose.Types.ObjectId(oldIdStr);
+  const newObjectId = new mongoose.Types.ObjectId(newIdStr);
+
+  let oldCategoryName = "";
+  let newCategoryName = "";
+  let migratedStores = 0;
+  let migratedProducts = 0;
+  let migratedSubcategories = 0;
+
+  const session = await mongoose.startSession();
   try {
-    // Import models dynamically to avoid circular dependencies
-    let Product;
-    let Store;
+    await session.withTransaction(async () => {
+      // Run all transactional reads/writes sequentially on the same ClientSession
+      // (MongoDB Node driver v7 forbids concurrent operations on a single session).
+      const oldCategory = await Category.findById(oldObjectId)
+        .session(session)
+        .lean();
+      if (!oldCategory) {
+        throw new AppError("Category to be replaced not found", 404);
+      }
 
-    try {
-      Product =
-        require("../../product/models/product.model").default ||
-        require("../../product/models/product.model");
-      Store =
-        require("../../store/models/store.model").default ||
-        require("../../store/models/store.model");
-    } catch (e) {
-      // Models might not exist yet, return empty usage
-      return { productCount: 0, storeCount: 0 };
-    }
+      const newCategory = await Category.findById(newObjectId)
+        .session(session)
+        .lean();
+      if (!newCategory) {
+        throw new AppError("Replacement category not found", 404);
+      }
 
-    const productCount = await Product.countDocuments({ categoryId });
-    const storeCount = await Store.countDocuments({ categoryId });
+      // Reject replacing a category with one of its descendants (would create an orphan cycle).
+      await assertNoCategoryCycle(oldIdStr, newIdStr, session);
 
-    return {
-      productCount,
-      storeCount,
-      isInUse: productCount > 0 || storeCount > 0,
-    };
-  } catch (error: any) {
-    throw error;
-  }
-};
-
-/**
- * Delete category (only if not in use)
- */
-export const deleteCategory = async (categoryId: ObjectId) => {
-  try {
-    const category = await Category.findById(categoryId);
-
-    if (!category) {
-      throw new AppError("Category not found", 404);
-    }
-
-    // Check if category is being used
-    const usage = await checkCategoryUsage(categoryId);
-
-    if (usage.isInUse) {
-      throw new AppError(
-        `Cannot delete category. It is currently used in ${usage.productCount} product(s) and ${usage.storeCount} store(s). Please replace or rename it instead.`,
-        400,
+      // Note: Store.updateMany intentionally bypasses pre(/^find/) so soft-deleted stores migrate cleanly.
+      const storesRes = await Store.updateMany(
+        { categoryId: oldObjectId } as any,
+        { $set: { categoryId: newObjectId } },
+        { session },
       );
-    }
+      const productsRes = await Product.updateMany(
+        { categoryId: oldObjectId } as any,
+        { $set: { categoryId: newObjectId } },
+        { session },
+      );
+      const childrenRes = await Category.updateMany(
+        { parentId: oldObjectId } as any,
+        { $set: { parentId: newObjectId } },
+        { session },
+      );
 
-    await Category.findByIdAndDelete(categoryId);
-    return { message: "Category deleted successfully" };
-  } catch (error: any) {
-    throw error;
+      const deleted = await Category.findByIdAndDelete(oldObjectId, { session });
+      if (!deleted) {
+        throw new AppError("Category to be replaced not found", 404);
+      }
+
+      oldCategoryName = oldCategory.name;
+      newCategoryName = newCategory.name;
+      migratedStores = storesRes.modifiedCount;
+      migratedProducts = productsRes.modifiedCount;
+      migratedSubcategories = childrenRes.modifiedCount;
+    });
+  } finally {
+    await session.endSession();
   }
+
+  return {
+    oldCategoryId: oldIdStr,
+    newCategoryId: newIdStr,
+    oldCategoryName,
+    newCategoryName,
+    migratedStores,
+    migratedProducts,
+    migratedSubcategories,
+  };
+};
+
+/**
+ * Check if category is being used by products, stores, or subcategories.
+ */
+export const checkCategoryUsage = async (categoryId: ObjectId | string) => {
+  const [productCount, storeCount, childCategoryCount] = await Promise.all([
+    Product.countDocuments({ categoryId } as any),
+    Store.countDocuments({ categoryId } as any),
+    Category.countDocuments({ parentId: categoryId } as any),
+  ]);
+
+  return {
+    productCount,
+    storeCount,
+    childCategoryCount,
+    isInUse: productCount > 0 || storeCount > 0 || childCategoryCount > 0,
+  };
+};
+
+/**
+ * Delete category (only if not in use by products, stores, or subcategories).
+ */
+export const deleteCategory = async (categoryId: ObjectId | string) => {
+  const category = await Category.findById(categoryId);
+
+  if (!category) {
+    throw new AppError("Category not found", 404);
+  }
+
+  const usage = await checkCategoryUsage(categoryId);
+
+  if (usage.isInUse) {
+    throw new AppError(
+      `Cannot delete category. It is currently used in ${usage.productCount} product(s), ${usage.storeCount} store(s), and ${usage.childCategoryCount} subcategor(ies). Please replace or rename it instead.`,
+      400,
+    );
+  }
+
+  await Category.findByIdAndDelete(categoryId);
+  return { message: "Category deleted successfully" };
 };

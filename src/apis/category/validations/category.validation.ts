@@ -1,9 +1,12 @@
 import { z } from "zod";
 import mongoose from "mongoose";
 
-const isValidObjectId = (id: string) => {
-  return mongoose.Types.ObjectId.isValid(id);
-};
+const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+const isValidObjectIdHex = (id: string) => OBJECT_ID_HEX_REGEX.test(id);
+
+export const categoryIdParamsSchema = z.object({
+  id: z.string().regex(OBJECT_ID_HEX_REGEX, "Invalid category ID"),
+});
 
 /**
  * Create Category validation schema
@@ -17,7 +20,7 @@ export const createCategorySchema = z.object({
 
   parentId: z
     .string()
-    .refine(isValidObjectId, "Invalid parent category ID")
+    .refine(isValidObjectIdHex, "Invalid parent category ID")
     .optional()
     .transform((val) => (val ? new mongoose.Types.ObjectId(val) : undefined)),
 });
@@ -37,7 +40,7 @@ export const updateCategorySchema = z.object({
 
   parentId: z
     .string()
-    .refine(isValidObjectId, "Invalid parent category ID")
+    .refine(isValidObjectIdHex, "Invalid parent category ID")
     .optional()
     .transform((val) => (val ? new mongoose.Types.ObjectId(val) : undefined)),
 });
@@ -50,7 +53,7 @@ export type UpdateCategorySchema = z.infer<typeof updateCategorySchema>;
 export const replaceCategorySchema = z.object({
   replacementCategoryId: z
     .string()
-    .refine(isValidObjectId, "Invalid replacement category ID"),
+    .refine(isValidObjectIdHex, "Invalid replacement category ID"),
 
   reason: z.string().trim().max(500, "Reason is too long").optional(),
 });

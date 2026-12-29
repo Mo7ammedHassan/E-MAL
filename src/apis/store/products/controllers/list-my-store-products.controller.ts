@@ -20,7 +20,12 @@ export const listMyStoreProductsHandler: RequestHandler = async (
 
     const { storeId } = storeIdParamsSchema.parse(req.params);
     const query = storeProductsQuerySchema.parse(req.query);
-    const data = await listMyStoreProducts(storeId, userId, query);
+    const data = await listMyStoreProducts(
+      storeId,
+      userId,
+      query,
+      req.user?.role,
+    );
 
     res.status(200).json({ status: "success", data });
   } catch (err) {

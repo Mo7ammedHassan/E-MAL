@@ -16,7 +16,12 @@ export const getMyStoreProductHandler: RequestHandler = async (
     if (!userId) throw new AppError("Unauthorized", 401);
 
     const { storeId, productId } = storeProductParamsSchema.parse(req.params);
-    const product = await getMyStoreProduct(storeId, productId, userId);
+    const product = await getMyStoreProduct(
+      storeId,
+      productId,
+      userId,
+      req.user?.role,
+    );
 
     res.status(200).json({ status: "success", data: { product } });
   } catch (err) {

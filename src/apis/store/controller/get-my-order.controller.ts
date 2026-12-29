@@ -19,7 +19,7 @@ export const getMyOrderHandler: RequestHandler = async (
       throw new AppError("Missing storeId or orderId", 400);
     }
 
-    const order = await getMyOrder(storeId, orderId, userId);
+    const order = await getMyOrder(storeId, orderId, userId, req.user?.role);
     res.status(200).json({ status: "success", data: { order } });
   } catch (err: any) {
     next(err);

@@ -1,19 +1,22 @@
 import { ObjectId } from "mongoose";
+import { Role } from "../../../auth/models/user.model";
 import { Product } from "../../../products-and-variants/model/products-and-variants.model";
+import { escapeRegex } from "../../../../utils/escape-regex.util";
 import { decorateProductPricing } from "./shared/decorate-product-pricing.util";
 import { ensureStoreForOwner } from "./shared/ensure-store-for-owner.util";
 import { StoreProductsListQuery } from "./shared/store-products-query.type";
 import { mapProductResponse } from "../../../../utils/response-mappers";
 
 /**
- * Lists products for the owner view of a specific store (supports inactive items too).
+ * Lists products for the owner/admin view of a specific store (supports inactive items too).
  */
 export const listMyStoreProducts = async (
   storeId: string,
   ownerId: ObjectId | string,
   query: StoreProductsListQuery,
+  userRole?: Role,
 ) => {
-  const { sid } = await ensureStoreForOwner(storeId, ownerId);
+  const { sid } = await ensureStoreForOwner(storeId, ownerId, userRole);
   const page = Math.max(1, Number(query.page || 1));
   const limit = Math.max(1, Math.min(100, Number(query.limit || 24)));
   const skip = (page - 1) * limit;
@@ -24,8 +27,11 @@ export const listMyStoreProducts = async (
   }
 
   if (query.search) {
-    const regex = new RegExp(query.search, "i");
-    filter.$or = [{ name: regex }, { description: regex }];
+    const safeSearch = String(query.search).trim().slice(0, 100);
+    if (safeSearch) {
+      const regex = new RegExp(escapeRegex(safeSearch), "i");
+      filter.$or = [{ name: regex }, { description: regex }];
+    }
   }
 
   const [products, total] = await Promise.all([

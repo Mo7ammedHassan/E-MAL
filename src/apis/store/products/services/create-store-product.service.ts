@@ -1,4 +1,5 @@
 import { ObjectId } from "mongoose";
+import { Role } from "../../../auth/models/user.model";
 import AppError from "../../../../utils/app-error";
 import createSlugFromName from "../../../../utils/create-slug-from-name";
 import Category from "../../../category/models/category.model";
@@ -10,14 +11,15 @@ import { normalizeVariantsForCreate } from "./shared/normalize-variants-for-crea
 import { toObjectId } from "../../../../utils/to-object-id.util";
 
 /**
- * Creates a product inside an owned store using storeId from request params.
+ * Creates a product inside an owned store (or admin scope) using storeId from request params.
  */
 export const createStoreProduct = async (
   storeId: string,
   body: CreateStoreProductInput,
   ownerId: ObjectId | string,
+  userRole?: Role,
 ) => {
-  const { sid } = await ensureStoreForOwner(storeId, ownerId);
+  const { sid } = await ensureStoreForOwner(storeId, ownerId, userRole);
 
   const categoryId = toObjectId(body.categoryId, "categoryId");
   const category = await Category.findById(categoryId).select("_id").lean();
@@ -25,7 +27,11 @@ export const createStoreProduct = async (
     throw new AppError("Category not found", 404);
   }
 
-  const slug = createSlugFromName(body.name);
+  const slug = createSlugFromName(body.slug || body.name);
+  if (!slug) {
+    throw new AppError("Invalid product slug", 400);
+  }
+
   const slugExists = await Product.findOne({ slug, storeId: sid } as any)
     .select("_id")
     .lean();
@@ -33,7 +39,10 @@ export const createStoreProduct = async (
     throw new AppError("Slug already exists in this store", 400);
   }
 
-  const normalized = normalizeVariantsForCreate(body.variants, body.defaultVariantId);
+  const normalized = normalizeVariantsForCreate(
+    body.variants,
+    body.defaultVariantId,
+  );
   const skuList = normalized.variants.map((variant: any) => variant.sku);
   const skuConflict = await Product.findOne({
     storeId: sid,

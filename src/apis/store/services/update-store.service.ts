@@ -1,72 +1,72 @@
+import { ObjectId } from "mongoose";
 import Store from "../models/store.model";
 import AppError from "../../../utils/app-error";
 import { IStoreResponse, IUpdateStoreRequest } from "../types/store.types";
-import { ObjectId } from "mongoose";
 import Category from "../../category/models/category.model";
-import createSlugFromName from "../../../utils/create-slug-from-name";
+import { Role } from "../../auth/models/user.model";
 import { ensureStoreForOwner } from "../products/services/shared/ensure-store-for-owner.util";
 import { mapStoreResponse } from "../../../utils/response-mappers";
 
 /**
- * Update store (owner only)
+ * Update store settings (owner or admin; isActive restricted to admin).
  */
 export const updateMyStore = async (
   storeId: string,
   ownerId: ObjectId | string,
   updateData: IUpdateStoreRequest,
+  userRole?: Role,
 ): Promise<IStoreResponse> => {
-  try {
-    const { store } = await ensureStoreForOwner(storeId, ownerId);
+  const { store } = await ensureStoreForOwner(storeId, ownerId, userRole);
 
-    // Verify category if provided
-    if (updateData.categoryId) {
-      const categoryExists = await Category.findById(updateData.categoryId);
-      if (!categoryExists) {
-        throw new AppError("Category not found", 404);
-      }
-      store.categoryId = updateData.categoryId;
-    }
-
-    if (updateData.name) {
-      const existingStore = await Store.findOne({
-        name: updateData.name,
-        _id: { $ne: store._id },
-      });
-      if (existingStore) {
-        throw new AppError("Store name already exists", 400);
-      }
-      store.name = updateData.name;
-    }
-
-    if (updateData.logo) {
-      store.logo = updateData.logo;
-    }
-
-    if (updateData.openingTime) {
-      store.openingTime = updateData.openingTime;
-    }
-
-    if (updateData.closingTime) {
-      store.closingTime = updateData.closingTime;
-    }
-
-    if (updateData.authorizedBrand) {
-      store.authorizedBrand = updateData.authorizedBrand;
-    }
-
-    if (updateData.isActive !== undefined) {
-      store.isActive = updateData.isActive;
-    }
-
-    const savedStore = await (store as any).save();
-    await (savedStore as any).populate([
-      { path: "categoryId", select: "name slug" },
-      { path: "ownerId", select: "name email" },
-    ]);
-    return mapStoreResponse((savedStore as any).toObject(), {
-      includeOwner: true,
-    }) as IStoreResponse;
-  } catch (error: any) {
-    throw error;
+  if (updateData.isActive !== undefined && userRole !== Role.ADMIN) {
+    throw new AppError("Only admin can change store active status", 403);
   }
+
+  if (updateData.categoryId) {
+    const categoryExists = await Category.findById(updateData.categoryId);
+    if (!categoryExists) {
+      throw new AppError("Category not found", 404);
+    }
+    store.categoryId = updateData.categoryId;
+  }
+
+  if (updateData.name) {
+    const existingStore = await Store.findOne({
+      name: updateData.name,
+      _id: { $ne: store._id },
+    });
+    if (existingStore) {
+      throw new AppError("Store name already exists", 400);
+    }
+    store.name = updateData.name;
+  }
+
+  if (updateData.logo !== undefined) {
+    store.logo = updateData.logo;
+  }
+
+  if (updateData.openingTime !== undefined) {
+    store.openingTime = updateData.openingTime;
+  }
+
+  if (updateData.closingTime !== undefined) {
+    store.closingTime = updateData.closingTime;
+  }
+
+  if (updateData.authorizedBrand !== undefined) {
+    store.authorizedBrand = updateData.authorizedBrand;
+  }
+
+  if (updateData.isActive !== undefined) {
+    store.isActive = updateData.isActive;
+  }
+
+  const savedStore = await (store as any).save();
+  await (savedStore as any).populate([
+    { path: "categoryId", select: "name slug" },
+    { path: "ownerId", select: "name email" },
+  ]);
+  return mapStoreResponse((savedStore as any).toObject(), {
+    includeOwner: true,
+  }) as IStoreResponse;
 };

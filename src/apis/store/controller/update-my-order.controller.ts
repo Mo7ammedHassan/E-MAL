@@ -21,7 +21,7 @@ export const updateMyOrderHandler: RequestHandler = async (
     }
 
     const updates: UpdateStoreOrderInput = req.body;
-    await updateMyOrder(storeId, orderId, userId, updates);
+    await updateMyOrder(storeId, orderId, userId, updates, req.user?.role);
 
     res.status(200).json({
       status: "success",

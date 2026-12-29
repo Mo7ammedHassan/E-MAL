@@ -1,4 +1,5 @@
 import { Product } from "../../../products-and-variants/model/products-and-variants.model";
+import { escapeRegex } from "../../../../utils/escape-regex.util";
 import { decorateProductPricing } from "./shared/decorate-product-pricing.util";
 import { ensureStoreForPublic } from "./shared/ensure-store-for-public.util";
 import { StoreProductsListQuery } from "./shared/store-products-query.type";
@@ -18,8 +19,11 @@ export const listStoreProductsPublic = async (
 
   const filter: any = { storeId: sid, isActive: true };
   if (query.search) {
-    const regex = new RegExp(query.search, "i");
-    filter.$or = [{ name: regex }, { description: regex }];
+    const safeSearch = String(query.search).trim().slice(0, 100);
+    if (safeSearch) {
+      const regex = new RegExp(escapeRegex(safeSearch), "i");
+      filter.$or = [{ name: regex }, { description: regex }];
+    }
   }
 
   const [products, total] = await Promise.all([

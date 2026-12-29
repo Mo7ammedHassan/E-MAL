@@ -14,16 +14,22 @@ export const validateSaleWindow = (variant: any) => {
     return;
   }
 
-  if (variant.salePrice > variant.price) {
-    throw new AppError("salePrice must be less than or equal to price", 400);
+  if (variant.salePrice >= variant.price) {
+    throw new AppError("salePrice must be less than price", 400);
   }
 
   if (!variant.saleStartAt || !variant.saleEndAt) {
-    throw new AppError("saleStartAt and saleEndAt are required when salePrice is set", 400);
+    throw new AppError(
+      "saleStartAt and saleEndAt are required when salePrice is set",
+      400,
+    );
   }
 
   const startDate = new Date(variant.saleStartAt);
   const endDate = new Date(variant.saleEndAt);
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    throw new AppError("saleStartAt and saleEndAt must be valid dates", 400);
+  }
   if (startDate >= endDate) {
     throw new AppError("saleEndAt must be after saleStartAt", 400);
   }

@@ -150,8 +150,7 @@ export const replaceCategoryHandler: RequestHandler<
 
     res.status(200).json({
       status: "success",
-      message:
-        "Category replacement processed. Please note: Products and Stores using the old category need to be migrated manually or via a migration script.",
+      message: "Category replaced and usages migrated successfully",
       data: result,
     });
   } catch (err: any) {

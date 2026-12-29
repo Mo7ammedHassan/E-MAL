@@ -1,4 +1,5 @@
 import mongoose, { ObjectId } from "mongoose";
+import { Role } from "../../../auth/models/user.model";
 import AppError from "../../../../utils/app-error";
 import createSlugFromName from "../../../../utils/create-slug-from-name";
 import Category from "../../../category/models/category.model";
@@ -10,16 +11,19 @@ import { normalizeVariant } from "./shared/normalize-variant.util";
 import { normalizeVariantsForUpdate } from "./shared/normalize-variants-for-update.util";
 import { toObjectId } from "../../../../utils/to-object-id.util";
 
+const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+
 /**
- * Updates a store product with ownership checks and variant/default validation.
+ * Updates a store product with ownership/admin checks and variant/default validation.
  */
 export const updateMyStoreProduct = async (
   storeId: string,
   productId: string,
   body: UpdateStoreProductInput,
   ownerId: ObjectId | string,
+  userRole?: Role,
 ) => {
-  const { sid } = await ensureStoreForOwner(storeId, ownerId);
+  const { sid } = await ensureStoreForOwner(storeId, ownerId, userRole);
   const pid = toObjectId(productId, "productId");
   const product = await Product.findOne({ _id: pid, storeId: sid } as any);
 
@@ -29,6 +33,9 @@ export const updateMyStoreProduct = async (
 
   if (body.name && body.name !== product.name) {
     const nextSlug = createSlugFromName(body.name);
+    if (!nextSlug) {
+      throw new AppError("Invalid product name for slug generation", 400);
+    }
     const slugConflict = await Product.findOne({
       _id: { $ne: product._id },
       storeId: sid,
@@ -74,27 +81,33 @@ export const updateMyStoreProduct = async (
     (product as any).variants = normalized.variants;
     (product as any).defaultVariantId = normalized.defaultVariantId;
   } else if (body.defaultVariantId !== undefined) {
-    if (!mongoose.Types.ObjectId.isValid(body.defaultVariantId)) {
+    if (!OBJECT_ID_HEX_REGEX.test(body.defaultVariantId)) {
       throw new AppError("Invalid defaultVariantId", 400);
     }
     const exists = product.variants.some(
       (variant: any) => String(variant._id) === String(body.defaultVariantId),
     );
     if (!exists) {
-      throw new AppError("defaultVariantId must reference one of the variants", 400);
+      throw new AppError(
+        "defaultVariantId must reference one of the variants",
+        400,
+      );
     }
-    (product as any).defaultVariantId = new mongoose.Types.ObjectId(body.defaultVariantId);
+    (product as any).defaultVariantId = new mongoose.Types.ObjectId(
+      body.defaultVariantId,
+    );
     product.variants.forEach((variant: any) => {
-      variant.isDefault = String(variant._id) === String(product.defaultVariantId);
+      variant.isDefault =
+        String(variant._id) === String(product.defaultVariantId);
     });
   }
 
   if (body.addVariant !== undefined) {
     const normalizedVariant = normalizeVariant(body.addVariant);
-    const skuKey = String(normalizedVariant.sku).toLowerCase();
+    const skuKey = String(normalizedVariant.sku).toUpperCase();
 
     const duplicateInProduct = product.variants.some(
-      (variant: any) => String(variant.sku).toLowerCase() === skuKey,
+      (variant: any) => String(variant.sku).toUpperCase() === skuKey,
     );
     if (duplicateInProduct) {
       throw new AppError("Variant sku already exists in this product", 409);

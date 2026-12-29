@@ -3,10 +3,12 @@ import { Product } from "../model/products-and-variants.model";
 import Category from "../../category/models/category.model";
 import Store from "../../store/models/store.model";
 import AppError from "../../../utils/app-error";
+import { escapeRegex } from "../../../utils/escape-regex.util";
 import {
   isVariantSaleActive,
   resolveVariantPrice,
 } from "./resolve-variant-price.util";
+import { decorateProductPricing } from "../../store/products/services/shared/decorate-product-pricing.util";
 import { mapProductResponse } from "../../../utils/response-mappers";
 
 type SortOption = "price-asc" | "price-desc" | "newest" | "best-selling";
@@ -30,6 +32,10 @@ interface AttributeFilter {
   name: string;
   values: string[];
 }
+
+const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+const MAX_ATTRIBUTE_FILTERS = 10;
+const MAX_VALUES_PER_ATTRIBUTE = 10;
 
 const RESERVED_QUERY_KEYS = new Set([
   "page",
@@ -56,16 +62,23 @@ const collectAttributeFilters = (params: ListParams): AttributeFilter[] => {
 
   const append = (name: string, raw: unknown) => {
     if (raw === undefined || raw === null) return;
+    if (!bag.has(name) && bag.size >= MAX_ATTRIBUTE_FILTERS) return;
+
     const values = String(raw)
       .split(",")
       .map((value) => value.trim())
-      .filter(Boolean);
+      .filter(Boolean)
+      .slice(0, MAX_VALUES_PER_ATTRIBUTE);
     if (values.length === 0) return;
+
     if (!bag.has(name)) {
       bag.set(name, new Set());
     }
     const current = bag.get(name)!;
-    values.forEach((value) => current.add(value));
+    for (const value of values) {
+      if (current.size >= MAX_VALUES_PER_ATTRIBUTE) break;
+      current.add(value);
+    }
   };
 
   append("color", params.color);
@@ -82,17 +95,40 @@ const collectAttributeFilters = (params: ListParams): AttributeFilter[] => {
   }));
 };
 
+const buildEffectivePriceExpr = (now: Date) => ({
+  $cond: [
+    {
+      $and: [
+        { $isNumber: "$$v.salePrice" },
+        { $gt: ["$$v.price", "$$v.salePrice"] },
+        { $eq: [{ $type: "$$v.saleStartAt" }, "date"] },
+        { $eq: [{ $type: "$$v.saleEndAt" }, "date"] },
+        { $lt: ["$$v.saleStartAt", "$$v.saleEndAt"] },
+        { $lte: ["$$v.saleStartAt", now] },
+        { $gte: ["$$v.saleEndAt", now] },
+      ],
+    },
+    "$$v.salePrice",
+    "$$v.price",
+  ],
+});
+
 export const listProducts = async (params: ListParams) => {
   const page = normalizePositiveInt(params.page, 1);
   const limit = Math.min(100, normalizePositiveInt(params.limit, 24));
   const skip = (page - 1) * limit;
 
-  const storeId = typeof params.storeId === "string" ? params.storeId : params.shopId;
-  const category = typeof params.category === "string" ? params.category : undefined;
-  const search = typeof params.search === "string" ? params.search.trim() : undefined;
+  const storeId =
+    typeof params.storeId === "string" ? params.storeId : params.shopId;
+  const category =
+    typeof params.category === "string" ? params.category : undefined;
+  const search =
+    typeof params.search === "string" ? params.search.trim().slice(0, 100) : undefined;
   const sort = params.sort;
-  const minPrice = params.minPrice !== undefined ? Number(params.minPrice) : undefined;
-  const maxPrice = params.maxPrice !== undefined ? Number(params.maxPrice) : undefined;
+  const minPrice =
+    params.minPrice !== undefined ? Number(params.minPrice) : undefined;
+  const maxPrice =
+    params.maxPrice !== undefined ? Number(params.maxPrice) : undefined;
 
   if (minPrice !== undefined && Number.isNaN(minPrice)) {
     throw new AppError("minPrice must be a valid number", 400);
@@ -106,40 +142,68 @@ export const listProducts = async (params: ListParams) => {
 
   const baseMatch: Record<string, unknown> = { isActive: true };
 
+  // Require active, non-deleted parent store(s).
   if (storeId) {
-    if (!mongoose.Types.ObjectId.isValid(storeId)) {
+    if (!OBJECT_ID_HEX_REGEX.test(storeId)) {
       throw new AppError("Invalid storeId", 400);
     }
-    baseMatch.storeId = new mongoose.Types.ObjectId(storeId);
+    const sid = new mongoose.Types.ObjectId(storeId);
+    const activeStore = await Store.exists({
+      _id: sid,
+      isActive: true,
+      deletedAt: null,
+    } as any);
+    if (!activeStore) {
+      return { products: [], total: 0, page, limit };
+    }
+    baseMatch.storeId = sid;
+  } else {
+    const activeStores = await Store.find({
+      isActive: true,
+      deletedAt: null,
+    } as any)
+      .select("_id")
+      .lean();
+    if (activeStores.length === 0) {
+      return { products: [], total: 0, page, limit };
+    }
+    baseMatch.storeId = {
+      $in: activeStores.map((s: any) => s._id),
+    };
   }
 
   if (category) {
-    if (mongoose.Types.ObjectId.isValid(category)) {
+    if (OBJECT_ID_HEX_REGEX.test(category)) {
       baseMatch.categoryId = new mongoose.Types.ObjectId(category);
     } else {
-      const categoryDoc = await Category.findOne({ slug: category }).select("_id").lean();
+      const categoryDoc = await Category.findOne({ slug: category })
+        .select("_id")
+        .lean();
       if (categoryDoc) {
         baseMatch.categoryId = categoryDoc._id;
       } else {
-        baseMatch.categoryId = new mongoose.Types.ObjectId();
+        return { products: [], total: 0, page, limit };
       }
     }
   }
 
   if (search) {
-    const regex = new RegExp(search, "i");
+    const regex = new RegExp(escapeRegex(search), "i");
     baseMatch.$or = [{ name: regex }, { description: regex }];
   }
+
+  const now = new Date();
+  const effectivePriceExpr = buildEffectivePriceExpr(now);
 
   const attributeFilters = collectAttributeFilters(params);
   const variantConditions: Record<string, unknown>[] = [];
 
   if (minPrice !== undefined) {
-    variantConditions.push({ $gte: ["$$v.price", minPrice] });
+    variantConditions.push({ $gte: ["$$v.effectivePrice", minPrice] });
   }
 
   if (maxPrice !== undefined) {
-    variantConditions.push({ $lte: ["$$v.price", maxPrice] });
+    variantConditions.push({ $lte: ["$$v.effectivePrice", maxPrice] });
   }
 
   attributeFilters.forEach((attribute) => {
@@ -175,9 +239,25 @@ export const listProducts = async (params: ListParams) => {
     { $match: baseMatch },
     {
       $addFields: {
+        variantsWithEffectivePrice: {
+          $map: {
+            input: "$variants",
+            as: "v",
+            in: {
+              $mergeObjects: [
+                "$$v",
+                { effectivePrice: effectivePriceExpr },
+              ],
+            },
+          },
+        },
+      },
+    },
+    {
+      $addFields: {
         matchedVariants: {
           $filter: {
-            input: "$variants",
+            input: "$variantsWithEffectivePrice",
             as: "v",
             cond: variantCondition,
           },
@@ -217,7 +297,10 @@ export const listProducts = async (params: ListParams) => {
               $ifNull: [
                 "$$byDefaultId",
                 {
-                  $ifNull: ["$$byIsDefault", { $arrayElemAt: ["$matchedVariants", 0] }],
+                  $ifNull: [
+                    "$$byIsDefault",
+                    { $arrayElemAt: ["$matchedVariants", 0] },
+                  ],
                 },
               ],
             },
@@ -228,42 +311,14 @@ export const listProducts = async (params: ListParams) => {
     },
   ];
 
-  if (sort === "best-selling") {
-    pipeline.push(
-      {
-        $lookup: {
-          from: "orders",
-          let: { productId: "$_id" },
-          pipeline: [
-            { $unwind: "$stores" },
-            { $unwind: "$stores.items" },
-            {
-              $match: {
-                $expr: { $eq: ["$stores.items.productId", "$$productId"] },
-              },
-            },
-            { $group: { _id: null, qty: { $sum: "$stores.items.quantity" } } },
-          ],
-          as: "orderStats",
-        },
-      },
-      {
-        $addFields: {
-          salesCountForSort: {
-            $ifNull: [{ $arrayElemAt: ["$orderStats.qty", 0] }, "$salesCount"],
-          },
-        },
-      },
-    );
-  }
-
+  // Sort using indexed fields / computed effectivePrice (no O(Products x Orders) $lookup).
   const sortStage: Record<string, 1 | -1> = {};
   if (sort === "price-asc") {
-    sortStage["mainVariant.price"] = 1;
+    sortStage["mainVariant.effectivePrice"] = 1;
   } else if (sort === "price-desc") {
-    sortStage["mainVariant.price"] = -1;
+    sortStage["mainVariant.effectivePrice"] = -1;
   } else if (sort === "best-selling") {
-    sortStage.salesCountForSort = -1;
+    sortStage.salesCount = -1;
     sortStage.createdAt = -1;
   } else {
     sortStage.createdAt = -1;
@@ -300,16 +355,21 @@ export const listProducts = async (params: ListParams) => {
 
   const aggregateResult = await Product.aggregate(pipeline);
   const firstResult = aggregateResult[0] || { data: [], total: [] };
-  const products = (firstResult.data || []).map((product: any) => ({
-    ...product,
-    mainVariant: product.mainVariant
-      ? {
-          ...product.mainVariant,
-          isSaleActive: isVariantSaleActive(product.mainVariant),
-          currentPrice: resolveVariantPrice(product.mainVariant),
-        }
-      : null,
-  }));
+  const products = (firstResult.data || []).map((product: any) => {
+    if (!product.mainVariant) {
+      return { ...product, mainVariant: null };
+    }
+    const { effectivePrice: _effectivePrice, ...variantWithoutInternal } =
+      product.mainVariant;
+    return {
+      ...product,
+      mainVariant: {
+        ...variantWithoutInternal,
+        isSaleActive: isVariantSaleActive(product.mainVariant, now),
+        currentPrice: resolveVariantPrice(product.mainVariant, now),
+      },
+    };
+  });
 
   const categoryIds = new Set<string>();
   const storeIds = new Set<string>();
@@ -365,10 +425,30 @@ export const getProductBySlug = async (slug: string, storeId?: string) => {
   };
 
   if (storeId) {
-    if (!mongoose.Types.ObjectId.isValid(storeId)) {
+    if (!OBJECT_ID_HEX_REGEX.test(storeId)) {
       throw new AppError("Invalid storeId", 400);
     }
-    filter.storeId = new mongoose.Types.ObjectId(storeId);
+    const sid = new mongoose.Types.ObjectId(storeId);
+    const activeStore = await Store.exists({
+      _id: sid,
+      isActive: true,
+      deletedAt: null,
+    } as any);
+    if (!activeStore) {
+      throw new AppError("Product not found", 404);
+    }
+    filter.storeId = sid;
+  } else {
+    const activeStores = await Store.find({
+      isActive: true,
+      deletedAt: null,
+    } as any)
+      .select("_id")
+      .lean();
+    if (activeStores.length === 0) {
+      throw new AppError("Product not found", 404);
+    }
+    filter.storeId = { $in: activeStores.map((s: any) => s._id) };
   }
 
   const products = await Product.find(filter)
@@ -388,6 +468,5 @@ export const getProductBySlug = async (slug: string, storeId?: string) => {
     );
   }
 
-  return mapProductResponse(products[0]);
+  return mapProductResponse(decorateProductPricing(products[0]));
 };
-

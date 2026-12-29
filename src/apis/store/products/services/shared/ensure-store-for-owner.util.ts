@@ -1,14 +1,16 @@
 import { ObjectId } from "mongoose";
 import AppError from "../../../../../utils/app-error";
+import { Role } from "../../../../auth/models/user.model";
 import Store from "../../../models/store.model";
 import { toObjectId } from "../../../../../utils/to-object-id.util";
 
 /**
- * Ensures the store exists and belongs to the authenticated owner/admin context.
+ * Ensures the store exists and belongs to the authenticated owner (or caller is ADMIN).
  */
 export const ensureStoreForOwner = async (
   storeId: string,
   ownerId: ObjectId | string,
+  userRole?: Role,
 ) => {
   const sid = toObjectId(storeId, "storeId");
   const store = await Store.findById(sid);
@@ -17,7 +19,10 @@ export const ensureStoreForOwner = async (
     throw new AppError("Store not found", 404);
   }
 
-  if (store.ownerId.toString() !== ownerId.toString()) {
+  if (
+    userRole !== Role.ADMIN &&
+    store.ownerId.toString() !== ownerId.toString()
+  ) {
     throw new AppError("You do not own this store", 403);
   }
 

@@ -2,11 +2,14 @@ import mongoose from "mongoose";
 import AppError from "../../../../../utils/app-error";
 import { validateSaleWindow } from "./validate-sale-window.util";
 
+const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
+
 /**
  * Normalizes a variant payload into the shape expected by Product document.
+ * SKUs are uppercased so uniqueness checks stay consistent and case-insensitive.
  */
 export const normalizeVariant = (variant: any, keepId = false) => {
-  const sku = String(variant.sku || "").trim();
+  const sku = String(variant.sku || "").trim().toUpperCase();
   if (!sku) {
     throw new AppError("Variant sku is required", 400);
   }
@@ -16,7 +19,7 @@ export const normalizeVariant = (variant: any, keepId = false) => {
   return {
     ...variant,
     _id:
-      keepId && variant._id && mongoose.Types.ObjectId.isValid(String(variant._id))
+      keepId && variant._id && OBJECT_ID_HEX_REGEX.test(String(variant._id))
         ? new mongoose.Types.ObjectId(String(variant._id))
         : new mongoose.Types.ObjectId(),
     sku,

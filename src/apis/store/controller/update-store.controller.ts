@@ -4,7 +4,7 @@ import { IUpdateStoreRequest } from "../types/store.types";
 import AppError from "../../../utils/app-error";
 
 /**
- * PATCH /stores/:storeId/manage/settings - Update store settings (owner/admin)
+ * PATCH /store/:storeId/manage/settings - Update store settings (owner/admin)
  */
 export const updateMyStoreHandler: RequestHandler = async (
   req: Request,
@@ -18,7 +18,12 @@ export const updateMyStoreHandler: RequestHandler = async (
     if (!storeId) throw new AppError("Missing storeId", 400);
     const updateData: IUpdateStoreRequest = req.body;
 
-    const store = await updateMyStore(storeId, userId, updateData);
+    const store = await updateMyStore(
+      storeId,
+      userId,
+      updateData,
+      req.user?.role,
+    );
 
     res.status(200).json({
       status: "success",

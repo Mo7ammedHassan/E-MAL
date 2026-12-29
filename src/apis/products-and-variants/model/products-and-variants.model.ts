@@ -29,7 +29,7 @@ interface IVariant {
 }
 
 const variantSchema = new Schema<IVariant>({
-  sku: { type: String, required: true, trim: true },
+  sku: { type: String, required: true, trim: true, uppercase: true },
 
   price: { type: Number, required: true, min: 0 },
 
@@ -62,6 +62,7 @@ interface IProduct extends Document {
   variants: IVariant[]
   defaultVariantId?: ObjectId
   tags?: string[]
+  images?: string[]
   storeId: ObjectId
   isActive: boolean
   salesCount: number
@@ -92,6 +93,8 @@ const productSchema = new Schema<IProduct>({
   defaultVariantId: Schema.Types.ObjectId,
 
   tags: [String],
+
+  images: { type: [String], default: [] },
 
   isActive: { type: Boolean, default: true },
 

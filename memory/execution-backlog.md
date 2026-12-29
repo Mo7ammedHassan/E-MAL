@@ -34,7 +34,7 @@
 | Batch 2 | Part 1 — Existing Code | Core Express 5 Middleware, Error Handling, CORS, Slugs & Response Mappers | P0 | `[x] Done` |
 | Batch 3 | Part 1 — Existing Code | Auth, Sessions, Passwords & Account Security | P0 | `[x] Done` |
 | Batch 4 | Part 1 — Existing Code | Notifications & Socket.IO Fixes | P0 | `[x] Done` |
-| Batch 5 | Part 1 — Existing Code | Store, Products & Categories Fixes | P0 | `[ ] Pending` |
+| Batch 5 | Part 1 — Existing Code | Store, Products & Categories Fixes | P0 | `[x] Done` |
 | Batch 6 | Part 1 — Existing Code | Cart, Wishlist & Address Fixes | P0 | `[ ] Pending` |
 | Batch 7 | Part 1 — Existing Code | Order, Delivery & Payment Hardening | P0 | `[ ] Pending` |
 | Batch 8 | Part 1 — Existing Code | Database Indexes & List Pagination | P1 | `[ ] Pending` |
@@ -216,46 +216,46 @@
 ### Tasks
 
 #### Stores (`src/apis/store/`)
-- [ ] `[BUG]` Fix route shadowing in `src/apis/store/router/store.router.ts:48,61`: move `GET /my-store` ABOVE `GET /:storeId`. Remove unmounted handler imports (`softDeleteStoreHandler`, `getMyStoreHandler` on `L6,13`) or wire them explicitly. Add `validateParams` ObjectId validation across store routes (`L41-151`).
-- [ ] `[BUG]` Fix `DELETE /store/:storeId/manage/delete` (`src/apis/store/controller/delete-store.controller.ts:50`): read `req.params.storeId` instead of `req.params.id` (currently always `404`). In `delete-store.service.ts:48-68`, block deletion if open orders exist (or define rule), deactivate store + cascade deactivate its products + strip items from carts/wishlists, and align response message with actual soft-delete behavior.
-- [ ] `[BUG]` Allow `Role.ADMIN` in `src/apis/store/products/services/shared/ensure-store-for-owner.util.ts:9-25` and `src/apis/store/controller/dashboard.controller.ts:14-18` (and read `req.params.storeId` instead of `Store.findOne({ ownerId: user.id })`).
-- [ ] `[BUG]` Fix store creation in `src/apis/store/services/create-store.service.ts:61-62` (post-Batch-1 rename): only promote `Role.USER` -> `Role.OWNER` (never demote `admin`/`accounting`/`fulfillment`) and `await user.save()`.
-- [ ] `[SEC-HIGH]` Add strict Zod validation middleware to `PATCH /store/:storeId/manage/settings` (`src/apis/store/router/store.router.ts:69-74`, `src/apis/store/services/update-store.service.ts:30-57`) to block NoSQL operator injection (e.g., `{ "name": { "$ne": "" } }`), validate `logo`, `openingTime`/`closingTime` (`HH:MM` regex), `authorizedBrand`, `categoryId`, and restrict `isActive` toggling strictly to `Role.ADMIN`.
-- [ ] `[BUG]` Fix `HH:MM` regex and copy-pasted `"Category name is required"` messages in `src/apis/store/validations/create-store.validation.ts:8-9,32-33,44-55`.
-- [ ] `[BUG]` Fix `GET /store/admin` filter logic in `src/apis/store/services/get-all-stores.service.ts:32-38` (`filterByActive === false` dead code + pass `query` into `Store.find(query)`).
-- [ ] `[SEC-MED]` Hide inactive stores on `GET /store/:storeId` (`src/apis/store/services/get-store-by-id.service.ts:7-17`) for non-admins and drop unnecessary `.populate("ownerId")` (discarded by `mapStoreResponse`).
-- [ ] `[HYGIENE]` Remove dead admin branch on public `GET /store/category/:categoryId` (`src/apis/store/controller/get-stores-by-category.controller.ts:22-30`) or add optional auth middleware; remove unused `createSlugFromName` import (`update-store.service.ts:6`).
-- [ ] `[PERF]`/`[BUG]` Fix `src/apis/store/services/store-stats.service.ts:34-79`: move `$match` BEFORE `$unwind` in `Cart`, `WishList`, and `Order` aggregations; exclude `cancelled`, `rejected`, and unpaid/failed orders from `bestSelling`.
-- [ ] `[BUG]` Fix `src/apis/store/services/get-my-order.service.ts:22-27` and `get-my-orders.service.ts:19-24`: drop unnecessary `.populate("userId", "name email")`, remove unused `mapOrderResponse` imports, and ensure `item.productId` stays valid (fixed via Batch 2 mapper or explicit snapshot fields).
+- [x] `[BUG]` Fix route shadowing in `src/apis/store/router/store.router.ts:48,61`: move `GET /my-store` ABOVE `GET /:storeId`. Remove unmounted handler imports (`softDeleteStoreHandler`, `getMyStoreHandler` on `L6,13`) or wire them explicitly. Add `validateParams` ObjectId validation across store routes (`L41-151`).
+- [x] `[BUG]` Fix `DELETE /store/:storeId/manage/delete` (`src/apis/store/controller/delete-store.controller.ts:50`): read `req.params.storeId` instead of `req.params.id` (currently always `404`). In `delete-store.service.ts:48-68`, block deletion if open orders exist (or define rule), deactivate store + cascade deactivate its products + strip items from carts/wishlists, and align response message with actual soft-delete behavior.
+- [x] `[BUG]` Allow `Role.ADMIN` in `src/apis/store/products/services/shared/ensure-store-for-owner.util.ts:9-25` and `src/apis/store/controller/dashboard.controller.ts:14-18` (and read `req.params.storeId` instead of `Store.findOne({ ownerId: user.id })`).
+- [x] `[BUG]` Fix store creation in `src/apis/store/services/create-store.service.ts:61-62` (post-Batch-1 rename): only promote `Role.USER` -> `Role.OWNER` (never demote `admin`/`accounting`/`fulfillment`) and `await user.save()`.
+- [x] `[SEC-HIGH]` Add strict Zod validation middleware to `PATCH /store/:storeId/manage/settings` (`src/apis/store/router/store.router.ts:69-74`, `src/apis/store/services/update-store.service.ts:30-57`) to block NoSQL operator injection (e.g., `{ "name": { "$ne": "" } }`), validate `logo`, `openingTime`/`closingTime` (`HH:MM` regex), `authorizedBrand`, `categoryId`, and restrict `isActive` toggling strictly to `Role.ADMIN`.
+- [x] `[BUG]` Fix `HH:MM` regex and copy-pasted `"Category name is required"` messages in `src/apis/store/validations/create-store.validation.ts:8-9,32-33,44-55`.
+- [x] `[BUG]` Fix `GET /store/admin` filter logic in `src/apis/store/services/get-all-stores.service.ts:32-38` (`filterByActive === false` dead code + pass `query` into `Store.find(query)`).
+- [x] `[SEC-MED]` Hide inactive stores on `GET /store/:storeId` (`src/apis/store/services/get-store-by-id.service.ts:7-17`) for non-admins and drop unnecessary `.populate("ownerId")` (discarded by `mapStoreResponse`).
+- [x] `[HYGIENE]` Remove dead admin branch on public `GET /store/category/:categoryId` (`src/apis/store/controller/get-stores-by-category.controller.ts:22-30`) or add optional auth middleware; remove unused `createSlugFromName` import (`update-store.service.ts:6`).
+- [x] `[PERF]`/`[BUG]` Fix `src/apis/store/services/store-stats.service.ts:34-79`: move `$match` BEFORE `$unwind` in `Cart`, `WishList`, and `Order` aggregations; exclude `cancelled`, `rejected`, and unpaid/failed orders from `bestSelling`.
+- [x] `[BUG]` Fix `src/apis/store/services/get-my-order.service.ts:22-27` and `get-my-orders.service.ts:19-24`: drop unnecessary `.populate("userId", "name email")`, remove unused `mapOrderResponse` imports, and ensure `item.productId` stays valid (fixed via Batch 2 mapper or explicit snapshot fields).
 
 #### Products (`src/apis/products-and-variants/` & `src/apis/store/products/`)
-- [ ] `[BUG]` Add missing `images` field to `productSchema` in `src/apis/products-and-variants/model/products-and-variants.model.ts:69-104` (currently silently stripped by Mongoose strict mode).
-- [ ] `[SEC-MED]` Require parent `Store` to be `isActive: true, deletedAt: null` on `GET /products` and `GET /products/:slug` (`src/apis/products-and-variants/services/product.service.ts:103,367`).
-- [ ] `[SEC-HIGH]` Escape search strings with `escapeRegex()` and cap length in `product.service.ts:127`, `list-store-products-public.service.ts:21`, and `list-my-store-products.service.ts:27`.
-- [ ] `[SEC-MED]` Replace unbounded `.passthrough()` in `src/apis/products-and-variants/validations/product.validation.ts:78-91` with bounded attribute key/value limits (prevent oversized aggregation pipelines).
-- [ ] `[PERF]` Replace catastrophic O(Products × Orders) `$lookup` + double `$unwind` in `GET /products?sort=best-selling` (`product.service.ts:217-241`) with indexed `salesCount` sort.
-- [ ] `[BUG]` Fix `?isActive=false` boolean coercion in `src/apis/store/products/validations/store-product.validation.ts:111` (replace `z.coerce.boolean()` with explicit `"true"`/`"false"` parser).
-- [ ] `[BUG]` Fix sale price edge cases in `src/apis/products-and-variants/services/resolve-variant-price.util.ts:15-37`: require valid `saleStartAt`/`saleEndAt` when set, align `>` vs `>=` validation (`store-product.validation.ts:23`, `validate-sale-window.util.ts:16`).
-- [ ] `[BUG]` Align `minPrice`/`maxPrice` filters and `price-asc`/`price-desc` sorting in `product.service.ts:133-140,245-248` to account for active `salePrice`; decorate variants in `getProductBySlug` (`L391`); accept both `storeId` and `shopId` in `get-product-by-slug.controller.ts:14`.
-- [ ] `[BUG]` Fix `createStoreProduct` & `updateMyStoreProduct`: honor `body.slug` (`create-store-product.service.ts:28`); fix `defaultVariantId` creation/replacement in `normalize-variants-for-create.util.ts:13-37` and `normalize-variants-for-update.util.ts:29-42`; align SKU uniqueness case-sensitivity (normalize/lowercase or collate index).
-- [ ] `[BUG]` Convert `src/apis/store/products/services/delete-my-store-product.service.ts:9,19` to soft-delete (`isActive: false`) + clean carts/wishlists (remove unused `decorateProductPricing` import on `L4`).
-- [ ] `[HYGIENE]` Remove unused duplicate `createVariantSchema`/`updateProductSchema` from `src/apis/products-and-variants/validations/product.validation.ts:61-75`.
+- [x] `[BUG]` Add missing `images` field to `productSchema` in `src/apis/products-and-variants/model/products-and-variants.model.ts:69-104` (currently silently stripped by Mongoose strict mode).
+- [x] `[SEC-MED]` Require parent `Store` to be `isActive: true, deletedAt: null` on `GET /products` and `GET /products/:slug` (`src/apis/products-and-variants/services/product.service.ts:103,367`).
+- [x] `[SEC-HIGH]` Escape search strings with `escapeRegex()` and cap length in `product.service.ts:127`, `list-store-products-public.service.ts:21`, and `list-my-store-products.service.ts:27`.
+- [x] `[SEC-MED]` Replace unbounded `.passthrough()` in `src/apis/products-and-variants/validations/product.validation.ts:78-91` with bounded attribute key/value limits (prevent oversized aggregation pipelines).
+- [x] `[PERF]` Replace catastrophic O(Products × Orders) `$lookup` + double `$unwind` in `GET /products?sort=best-selling` (`product.service.ts:217-241`) with indexed `salesCount` sort.
+- [x] `[BUG]` Fix `?isActive=false` boolean coercion in `src/apis/store/products/validations/store-product.validation.ts:111` (replace `z.coerce.boolean()` with explicit `"true"`/`"false"` parser).
+- [x] `[BUG]` Fix sale price edge cases in `src/apis/products-and-variants/services/resolve-variant-price.util.ts:15-37`: require valid `saleStartAt`/`saleEndAt` when set, align `>` vs `>=` validation (`store-product.validation.ts:23`, `validate-sale-window.util.ts:16`).
+- [x] `[BUG]` Align `minPrice`/`maxPrice` filters and `price-asc`/`price-desc` sorting in `product.service.ts:133-140,245-248` to account for active `salePrice`; decorate variants in `getProductBySlug` (`L391`); accept both `storeId` and `shopId` in `get-product-by-slug.controller.ts:14`.
+- [x] `[BUG]` Fix `createStoreProduct` & `updateMyStoreProduct`: honor `body.slug` (`create-store-product.service.ts:28`); fix `defaultVariantId` creation/replacement in `normalize-variants-for-create.util.ts:13-37` and `normalize-variants-for-update.util.ts:29-42`; align SKU uniqueness case-sensitivity (normalize/lowercase or collate index).
+- [x] `[BUG]` Convert `src/apis/store/products/services/delete-my-store-product.service.ts:9,19` to soft-delete (`isActive: false`) + clean carts/wishlists (remove unused `decorateProductPricing` import on `L4`).
+- [x] `[HYGIENE]` Remove unused duplicate `createVariantSchema`/`updateProductSchema` from `src/apis/products-and-variants/validations/product.validation.ts:61-75`.
 
 #### Categories (`src/apis/category/`)
-- [ ] `[SEC-MED]` Protect `GET /categories/:id/usage` with `authorized` + `isAuthorized(Role.ADMIN)` in `src/apis/category/router/category.route.ts:30`; add `validateParams` across category routes (`L30-69`).
-- [ ] `[BUG]` Fix `checkCategoryUsage` in `src/apis/category/services/category.service.ts:180-188` (replace broken `require("../../product/models/product.model")` with proper ES import of `{ Product }` from `../../products-and-variants/model/products-and-variants.model`), stop swallowing errors, and include child category count so `DELETE /categories/:id` (`L217-227`) actually protects in-use categories.
-- [ ] `[BUG]` Implement `POST /categories/:id/replace` (`category.service.ts:131-168` — currently a no-op stub: migrate stores, products, child categories, and delete old category inside a transaction), or explicitly remove/return `501` until needed.
-- [ ] `[BUG]` Prevent circular `parentId` (self-parent or descendant cycle) in `updateCategory` (`category.service.ts:111-118`).
-- [ ] `[SEC-HIGH]` Escape regex in category name duplicate checks (`category.service.ts:53,99` — e.g., `"C++"` currently throws `SyntaxError`/500).
+- [x] `[SEC-MED]` Protect `GET /categories/:id/usage` with `authorized` + `isAuthorized(Role.ADMIN)` in `src/apis/category/router/category.route.ts:30`; add `validateParams` across category routes (`L30-69`).
+- [x] `[BUG]` Fix `checkCategoryUsage` in `src/apis/category/services/category.service.ts:180-188` (replace broken `require("../../product/models/product.model")` with proper ES import of `{ Product }` from `../../products-and-variants/model/products-and-variants.model`), stop swallowing errors, and include child category count so `DELETE /categories/:id` (`L217-227`) actually protects in-use categories.
+- [x] `[BUG]` Implement `POST /categories/:id/replace` (`category.service.ts:131-168` — currently a no-op stub: migrate stores, products, child categories, and delete old category inside a transaction), or explicitly remove/return `501` until needed.
+- [x] `[BUG]` Prevent circular `parentId` (self-parent or descendant cycle) in `updateCategory` (`category.service.ts:111-118`).
+- [x] `[SEC-HIGH]` Escape regex in category name duplicate checks (`category.service.ts:53,99` — e.g., `"C++"` currently throws `SyntaxError`/500).
 
 ### Done / Verify
-- [ ] `npx tsc --noEmit` exits `0`.
-- [ ] `GET /store/my-store` resolves to owner's store (not `400 Invalid storeId`).
-- [ ] `DELETE /store/:storeId/manage/delete` works and cascades cleanly.
-- [ ] `Role.ADMIN` can access store management routes and isn't demoted when creating a store.
-- [ ] `PATCH /store/:storeId/manage/settings` rejects `{ "name": { "$ne": "" } }` and blocks owner from setting `isActive: true`.
-- [ ] `GET /products?search=C++` does not crash; `Product.images` persists in MongoDB.
-- [ ] `DELETE /categories/:id` blocks deleting a category used by products, stores, or subcategories.
+- [x] `npx tsc --noEmit` exits `0`.
+- [x] `GET /store/my-store` resolves to owner's store (not `400 Invalid storeId`).
+- [x] `DELETE /store/:storeId/manage/delete` works and cascades cleanly.
+- [x] `Role.ADMIN` can access store management routes and isn't demoted when creating a store.
+- [x] `PATCH /store/:storeId/manage/settings` rejects `{ "name": { "$ne": "" } }` and blocks owner from setting `isActive: true`.
+- [x] `GET /products?search=C++` does not crash; `Product.images` persists in MongoDB.
+- [x] `DELETE /categories/:id` blocks deleting a category used by products, stores, or subcategories.
 
 ---
 

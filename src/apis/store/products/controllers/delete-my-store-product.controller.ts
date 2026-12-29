@@ -16,7 +16,7 @@ export const deleteMyStoreProductHandler: RequestHandler<{},{status: string, mes
     if (!userId) throw new AppError("Unauthorized", 401);
 
     const { storeId, productId } = storeProductParamsSchema.parse(req.params);
-   await deleteMyStoreProduct(storeId, productId, userId);
+    await deleteMyStoreProduct(storeId, productId, userId, req.user?.role);
 
     res.status(200).json({ status: "success", message :"Product deleted successfully" });
   } catch (err: any) {

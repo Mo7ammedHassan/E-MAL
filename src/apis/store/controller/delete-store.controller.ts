@@ -7,8 +7,7 @@ import { Role } from "../../auth/models/user.model";
 import AppError from "../../../utils/app-error";
 
 /**
- * PATCH /stores/:id/soft-delete - Soft delete (deactivate) store
- * Owner can delete their own store
+ * PATCH /store/:storeId/soft-delete - Soft delete (deactivate) store
  */
 export const softDeleteStoreHandler: RequestHandler = async (
   req: Request,
@@ -16,10 +15,11 @@ export const softDeleteStoreHandler: RequestHandler = async (
   next: NextFunction,
 ) => {
   try {
-    const user = (req as any).user;
-    const idParam = req.params.id as string;
+    const user = req.user;
+    if (!user) throw new AppError("Unauthorized", 401);
+    const storeId = String(req.params.storeId || req.params.id || "");
 
-    const result = await softDeleteStore(idParam, user.id);
+    const result = await softDeleteStore(storeId, user.id, user.role);
 
     res.status(200).json({
       status: "success",
@@ -31,8 +31,7 @@ export const softDeleteStoreHandler: RequestHandler = async (
 };
 
 /**
- * DELETE /stores/:id - Hard delete store
- * Admin only
+ * DELETE /store/:storeId/manage/delete - Soft-delete store and cascade (admin only)
  */
 export const hardDeleteStoreHandler: RequestHandler = async (
   req: Request,
@@ -40,14 +39,15 @@ export const hardDeleteStoreHandler: RequestHandler = async (
   next: NextFunction,
 ) => {
   try {
-    const user = (req as any).user;
+    const user = req.user;
+    if (!user) throw new AppError("Unauthorized", 401);
 
     if (user.role !== Role.ADMIN) {
-      throw new AppError("Only admin can permanently delete stores", 403);
+      throw new AppError("Only admin can delete stores", 403);
     }
 
-    const idParam = req.params.id as string;
-    const result = await hardDeleteStore(idParam);
+    const storeId = String(req.params.storeId || req.params.id || "");
+    const result = await hardDeleteStore(storeId);
 
     res.status(200).json({
       status: "success",

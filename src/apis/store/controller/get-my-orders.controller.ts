@@ -16,7 +16,7 @@ export const getMyOrdersHandler: RequestHandler = async (
     const storeIdParam = String(req.params.storeId || "");
     if (!storeIdParam) throw new AppError("Missing storeId", 400);
 
-    const orders = await getMyOrders(storeIdParam, userId);
+    const orders = await getMyOrders(storeIdParam, userId, req.user?.role);
 
     res.status(200).json({
       status: "success",

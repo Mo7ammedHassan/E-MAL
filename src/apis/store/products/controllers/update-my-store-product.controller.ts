@@ -16,7 +16,13 @@ export const updateMyStoreProductHandler: RequestHandler = async (
     if (!userId) throw new AppError("Unauthorized", 401);
 
     const { storeId, productId } = storeProductParamsSchema.parse(req.params);
-    const product = await updateMyStoreProduct(storeId, productId, req.body, userId);
+    const product = await updateMyStoreProduct(
+      storeId,
+      productId,
+      req.body,
+      userId,
+      req.user?.role,
+    );
 
     res.status(200).json({ status: "success", data: { product } });
   } catch (err) {

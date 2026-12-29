@@ -5,6 +5,8 @@ import { normalizeVariant } from "./normalize-variant.util";
 
 /**
  * Normalizes product variants during creation and resolves the default variant id.
+ * Since variant `_id`s are generated server-side on create, `defaultVariantId`
+ * may match either a variant `_id` or a variant `sku` (case-insensitive).
  */
 export const normalizeVariantsForCreate = (
   variants: CreateStoreProductInput["variants"],
@@ -13,7 +15,7 @@ export const normalizeVariantsForCreate = (
   const skuSet = new Set<string>();
   const normalized = variants.map((variant) => {
     const next = normalizeVariant(variant);
-    const skuKey = String(next.sku).toLowerCase();
+    const skuKey = String(next.sku).toUpperCase();
     if (skuSet.has(skuKey)) {
       throw new AppError(`Duplicate variant sku: ${next.sku}`, 400);
     }
@@ -21,23 +23,29 @@ export const normalizeVariantsForCreate = (
     return next;
   });
 
-  let selectedDefaultId = defaultVariantId;
-  if (!selectedDefaultId) {
-    selectedDefaultId = String(
-      normalized.find((variant) => variant.isDefault)?._id || normalized[0]._id,
+  let selectedDefault: any;
+  if (defaultVariantId) {
+    const needle = String(defaultVariantId).trim();
+    const needleUpper = needle.toUpperCase();
+    selectedDefault = normalized.find(
+      (variant) =>
+        String(variant._id) === needle ||
+        String(variant.sku).toUpperCase() === needleUpper,
     );
+    if (!selectedDefault) {
+      throw new AppError(
+        "defaultVariantId must reference one of the variants (by _id or sku)",
+        400,
+      );
+    }
+  } else {
+    selectedDefault =
+      normalized.find((variant) => variant.isDefault) || normalized[0];
   }
 
-  if (!mongoose.Types.ObjectId.isValid(selectedDefaultId)) {
-    throw new AppError("Invalid defaultVariantId", 400);
-  }
-
-  const exists = normalized.some(
-    (variant) => String(variant._id) === String(selectedDefaultId),
+  const selectedDefaultId = new mongoose.Types.ObjectId(
+    String(selectedDefault._id),
   );
-  if (!exists) {
-    throw new AppError("defaultVariantId must reference one of the variants", 400);
-  }
 
   normalized.forEach((variant) => {
     variant.isDefault = String(variant._id) === String(selectedDefaultId);
@@ -45,6 +53,6 @@ export const normalizeVariantsForCreate = (
 
   return {
     variants: normalized,
-    defaultVariantId: new mongoose.Types.ObjectId(selectedDefaultId),
+    defaultVariantId: selectedDefaultId,
   };
 };

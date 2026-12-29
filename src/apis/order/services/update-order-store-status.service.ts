@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import AppError from "../../../utils/app-error";
+import { Role } from "../../auth/models/user.model";
 import { ensureStoreForOwner } from "../../store/products/services/shared/ensure-store-for-owner.util";
 import { IMissingOrderItem, StoreOrderStatus } from "../models/order.model";
 import {
@@ -20,6 +21,7 @@ interface UpdateOrderStoreStatusInput {
   orderId: mongoose.Types.ObjectId | string;
   storeId: mongoose.Types.ObjectId | string;
   ownerId: mongoose.Types.ObjectId | string;
+  userRole?: Role;
   status?: StoreOrderStatus;
   rejectionReason?: string;
   missingItems?: MissingItemInput[];
@@ -31,6 +33,7 @@ export const updateOrderStoreStatus = async (
   const { sid } = await ensureStoreForOwner(
     String(input.storeId),
     input.ownerId as any,
+    input.userRole,
   );
   const order = await getOrderDocument(input.orderId);
 
