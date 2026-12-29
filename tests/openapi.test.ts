@@ -3,6 +3,7 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { API_ROUTERS } from "../src/app";
 import { discoverExpressRoutes } from "../src/scripts/generate-openapi";
+import { ALL_API_TAGS } from "./helpers/route-coverage";
 
 describe("OpenAPI 3.1 Specification Parity & Security Hygiene", () => {
   const specPath = path.resolve(__dirname, "../swagger/e-mall.openapi.json");
@@ -26,6 +27,11 @@ describe("OpenAPI 3.1 Specification Parity & Security Hygiene", () => {
     }
 
     expect(new Set(specRoutes)).toEqual(new Set(liveRoutes));
+    expect(new Set(ALL_API_TAGS)).toEqual(
+      new Set(API_ROUTERS.map((r) => r.tag)),
+    );
+    expect(Object.keys(spec.paths || {})).toHaveLength(96);
+    expect(liveRoutes).toHaveLength(115);
   });
 
   it("declares every path parameter and contains zero JWTs, secrets, or personal PII", () => {
