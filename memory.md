@@ -2,6 +2,24 @@
 
 This file is a working memory for the current backend state of the `e-mall` project so a future AI agent or teammate can quickly understand the project, what has already been changed, and where the sensitive parts are.
 
+> **Full Audit Completed: 2026-12-29**  
+> TypeScript check (`npx tsc --noEmit`): **0 errors** (`strict: true`).  
+> Deployment scope: **Not going to production** (confirmed by user 2026-12-29).  
+> Git/GitHub status: Local `master` is at old commit `15c1735`, while `origin/main` (`Mo7ammedHassan/E-MALL`, a **public fork** of `mohamed-saa3d/E-MALL-Back`) is at `fe082d3`. Local `src/` is newer than `origin/main` (18 modified + 5 new files incl. `/user` & `email-verification.validation.ts`), except `package.json` scripts (`build`/`start`/`dev`) were lost locally. Parent repo `mohamed-saa3d/E-MALL-Back` has newer commit `697c025` (2026-07-26). No `.env` values are on GitHub; `swagger/*.json` contains hardcoded email/password/phone/reset-token and 19 expired JWTs (never copy raw values).  
+> Detailed audit findings are organized in `memory/`:
+> - [AGENTS.md](AGENTS.md) — Auto-loaded rules for new chats (critical pushback style + key facts + reading order)
+> - [memory/execution-backlog.md](memory/execution-backlog.md) — **Master execution backlog** (Part 1: Batches 1–8 for existing code issues; Part 2: Batches 9–15 for unimplemented features; Part 3: Batches 16–19 for speed & performance optimization)
+> - [memory/01-business-rules-and-gaps.md](memory/01-business-rules-and-gaps.md) — Current business rules, full `drawio/e-mall.drawio` extraction, gap matrix, and solid architecture to preserve
+> - [memory/02-security-audit.md](memory/02-security-audit.md) — All Critical/High/Medium/Low security vulnerabilities with exact file/line references
+> - [memory/03-bugs-and-tech-debt.md](memory/03-bugs-and-tech-debt.md) — Functional bugs, DB/index/performance issues, and DevOps/repo hygiene debt
+> - [memory/04-resume-roadmap.md](memory/04-resume-roadmap.md) — Phased execution roadmap (Phase 0–3) and open product decisions for wallets/splits/commissions
+
+> **Collaboration Preference (Saved 2026-12-29):**  
+> The user explicitly wants **direct, critical feedback** — do NOT accept wrong, ambiguous, or flawed assumptions passively. Challenge weak design decisions with concrete evidence from the codebase and record corrected decisions in memory.
+>
+> **Store Order Workspace Decision (2026-12-29):**  
+> Store owners need operational order views + counts + pickup handover state (**Batch 15B** in `memory/execution-backlog.md`). Do NOT collapse `pending`/`rejected`/`cancelled` into one bucket, do NOT conflate `ready` with `picked_up`/`delivered`, and do NOT hide `cancelled`/rider pickup signals from the store owner. Keep embedded `stores[]` inside `Order` (don't split into a separate `StoreOrder` collection prematurely).
+
 ## 1. Project Basics
 
 - Project type: Express + TypeScript + Mongoose backend
@@ -18,9 +36,10 @@ This file is a working memory for the current backend state of the `e-mall` proj
 
 ## 2. Current Mounted Routers
 
-Mounted in [src/app.ts](/c:/projects/e-mall/src/app.ts:21):
+Mounted in [src/app.ts](/c:/projects/e-mall/src/app.ts:32):
 
 - `/auth`
+- `/user`
 - `/categories`
 - `/store`
 - `/cart`
@@ -30,6 +49,8 @@ Mounted in [src/app.ts](/c:/projects/e-mall/src/app.ts:21):
 - `/orders`
 - `/delivery`
 - `/payments`
+- `/notifications`
+- `/api-docs` (Swagger UI — currently mounted unconditionally, see `memory/02-security-audit.md`)
 
 ## 3. Roles
 
@@ -451,34 +472,27 @@ Protected routes usually:
 - read `req.user.role`
 - throw `Unauthorized` if missing
 
-## 15. Known Project Rough Edges
+## 16. Known Project Rough Edges
 
-These are important if someone continues work later:
+See the full, line-referenced breakdown in [memory/02-security-audit.md](memory/02-security-audit.md) and [memory/03-bugs-and-tech-debt.md](memory/03-bugs-and-tech-debt.md). High-level highlights:
 
-- payment webhook lacks signature verification
-- payment flow is stubbed, not gateway-backed
-- store order responses still may include populated live `user`
-- no automated tests are wired in `package.json`
-- several old/deleted files exist in git status from previous project layouts
-- some routers/controllers in the project still have minor consistency issues outside the order flow
+- payment webhook lacks auth, signature verification, idempotency, amount check, and leaks raw order PII
+- payment flow is stubbed, not gateway-backed; no wallets, ledger, splits, commissions, stock, or delivery fee logic yet
+- auth has critical issues (cross-user OTP bypass, disabled rate limiters, `Math.random()` OTPs logged to stdout, missing `isActive`/`deletedAt` checks)
+- several functional bugs in `store`, `products`, `category`, `cart`, `address`, `notifications`, and `response-mappers.ts`
+- no automated tests or npm scripts wired in `package.json`; only 1 initial commit exists in git
+- duplicate/drifted docs (`generated docs/`, `generated-docs/`, `swagger/` containing hardcoded PII/tokens)
 
-## 16. Suggested Next Safe Steps
+## 17. Suggested Next Safe Steps
 
-If continuing work, these are the most reasonable next actions:
+Follow the ordered checklist in [memory/04-resume-roadmap.md](memory/04-resume-roadmap.md):
 
-1. tighten store order exposure:
-   - probably remove live `user` from store responses
-2. add param validators for order/delivery/payment IDs
-3. add tests for:
-   - create order
-   - single-store rejection
-   - partial acceptance
-   - delivery transitions
-4. integrate a real payment provider
-5. add webhook signature verification
-6. decide whether store should see buyer phone only or full live user reference
+1. Phase 0: clean dead clutter, scrub Swagger PII/tokens, configure `package.json` scripts and `tsconfig.json`, and create a baseline Git commit.
+2. Phase 1 (P0): fix Critical/High security vulnerabilities, Express 5/Mongoose 9 bugs, store/catalog/notification bugs, and add order state guards + transactions + `optimisticConcurrency`.
+3. Phase 2 (P1): design and build Wallet/Escrow/Ledger/Splits/Commissions/Accounting/COD settlement, inventory stock, delivery fee engine, `store.floor`, and real payment gateway integration (Kashier/Paymob).
+4. Phase 3 (P2): add integration tests, regenerate OpenAPI docs, and implement deferred features (`Rating`, `Report`, guest sessions, phone verification).
 
-## 17. Practical Summary
+## 18. Practical Summary
 
 If you remember only a few things, remember these:
 

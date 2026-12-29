@@ -1,6 +1,6 @@
 import { NextFunction, Request, RequestHandler, Response } from "express";
 import { IRequestStore, IResponseStore } from "../types/create-store.types";
-import createNewStore from "../services/create-sotre.service";
+import createNewStore from "../services/create-store.service";
 import AppError from "../../../utils/app-error";
 
 const createStore: RequestHandler<{}, IResponseStore, IRequestStore> = async (
@@ -10,7 +10,6 @@ const createStore: RequestHandler<{}, IResponseStore, IRequestStore> = async (
 ) => {
   try {
     const data = req.body;
-    console.log(req.body);
     if (!data.name || !data.email)
       throw new AppError("Missing required fields", 400);
 

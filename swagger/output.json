@@ -48,9 +48,9 @@
                 ]
               },
               "example": {
-                "name": "Mohammed Hassan",
-                "email": "mohamadhassan57546@gmail.com",
-                "password": "1234567h&"
+                "name": "Example User",
+                "email": "user@example.com",
+                "password": "<redacted-password>"
               }
             }
           }
@@ -97,8 +97,8 @@
                 ]
               },
               "example": {
-                "email": "mohamadhassan57546@gmail.com",
-                "password": "1234567h&"
+                "email": "user@example.com",
+                "password": "<redacted-password>"
               }
             }
           }
@@ -156,8 +156,8 @@
                 ]
               },
               "example": {
-                "email": "mmmaaa@1.com",
-                "password": "1234567h&"
+                "email": "user@example.com",
+                "password": "<redacted-password>"
               }
             }
           }
@@ -215,8 +215,8 @@
                 ]
               },
               "example": {
-                "email": "mmmaaa@1.com",
-                "password": "1234567h&"
+                "email": "user@example.com",
+                "password": "<redacted-password>"
               }
             }
           }
@@ -270,7 +270,7 @@
                 ]
               },
               "example": {
-                "email": "mohamadhassan57546@gmail.com"
+                "email": "user@example.com"
               }
             }
           }
@@ -291,13 +291,21 @@
         "security": []
       }
     },
-    "/auth/reset-password/5a2da8e56f91f40e5307d6ae557fd30314bb47a6f7244529867ae724c166b631": {
+    "/auth/reset-password/{token}": {
       "post": {
         "summary": "reset password",
         "deprecated": false,
         "description": "",
         "tags": [],
         "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",
@@ -328,8 +336,8 @@
                 ]
               },
               "example": {
-                "newPassword": "1234567h&",
-                "confirmPassword": "1234567h&"
+                "newPassword": "<redacted-password>",
+                "confirmPassword": "<redacted-password>"
               }
             }
           }
@@ -391,9 +399,9 @@
                 ]
               },
               "example": {
-                "oldPassword": "1234567h&",
-                "newPassword": "1234567h&",
-                "confirmPassword": "1234567h&"
+                "oldPassword": "<redacted-password>",
+                "newPassword": "<redacted-password>",
+                "confirmPassword": "<redacted-password>"
               }
             }
           }
@@ -447,7 +455,7 @@
                 ]
               },
               "example": {
-                "email": "mohamadhassan57546@gmail.com"
+                "email": "user@example.com"
               }
             }
           }
@@ -505,8 +513,8 @@
                 ]
               },
               "example": {
-                "email": "mohamadhassan57546@gmail.com",
-                "verifyCode": "808833"
+                "email": "user@example.com",
+                "verifyCode": "000000"
               }
             }
           }
@@ -539,7 +547,7 @@
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTcwNzczMSwiZXhwIjoxNzcxNzA4NjMxfQ.WIX_0zvsugc7eiMCivF2MTjOfwVfk-phEpbbrunYcFw",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -561,7 +569,7 @@
               },
               "example": {
                 "name": "Phones",
-                "parentId": "69dc075b4012a472efe02617"
+                "parentId": "000000000000000000000000"
               }
             }
           }
@@ -592,7 +600,7 @@
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTU0Mjk1NSwiZXhwIjoxNzcxNTQzODU1fQ.3uggbmnVFad0P08afwbgWHnbPUExFTnHGV3FbR9nzkA",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -632,7 +640,7 @@
         "security": []
       }
     },
-    "/categories/69dc075b4012a472efe02617/usage": {
+    "/categories/{categoryId}/usage": {
       "get": {
         "summary": "get Category Usage",
         "deprecated": false,
@@ -640,11 +648,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTU0Mjk1NSwiZXhwIjoxNzcxNTQzODU1fQ.3uggbmnVFad0P08afwbgWHnbPUExFTnHGV3FbR9nzkA",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -684,7 +700,7 @@
         "security": []
       }
     },
-    "/categories/69979a0795c2382652d878eb": {
+    "/categories/{categoryId}": {
       "get": {
         "summary": "get Category",
         "deprecated": false,
@@ -692,11 +708,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTU0Mjk1NSwiZXhwIjoxNzcxNTQzODU1fQ.3uggbmnVFad0P08afwbgWHnbPUExFTnHGV3FbR9nzkA",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -742,11 +766,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTcwNzczMSwiZXhwIjoxNzcxNzA4NjMxfQ.WIX_0zvsugc7eiMCivF2MTjOfwVfk-phEpbbrunYcFw",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -786,9 +818,7 @@
           }
         },
         "security": []
-      }
-    },
-    "/categories/69dbef4fcd9c499afb4a31a7": {
+      },
       "delete": {
         "summary": "delete category",
         "deprecated": false,
@@ -796,11 +826,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTcwNzczMSwiZXhwIjoxNzcxNzA4NjMxfQ.WIX_0zvsugc7eiMCivF2MTjOfwVfk-phEpbbrunYcFw",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -842,7 +880,7 @@
         "security": []
       }
     },
-    "/store/699b6cf9ffde2909e5d52e86/manage/products": {
+    "/store/{storeId}/manage/products": {
       "get": {
         "summary": "list products",
         "deprecated": false,
@@ -850,11 +888,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MjkwNTI2OSwiZXhwIjoxNzc0MjAxMjY5fQ.WX3E35Zr_H6wUml5Zq-pSAoCrB9nkopaJPwpHqNA64s",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -888,9 +934,7 @@
           }
         },
         "security": []
-      }
-    },
-    "/store/69dbef4fcd9c499afb4a31a8/manage/products": {
+      },
       "post": {
         "summary": "create product",
         "deprecated": false,
@@ -898,11 +942,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": false,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MjkwNTI2OSwiZXhwIjoxNzc0MjAxMjY5fQ.WX3E35Zr_H6wUml5Zq-pSAoCrB9nkopaJPwpHqNA64s",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -919,7 +971,7 @@
                 "name": "iPhone 15 Pro Max",
                 "description": "Apple flagship phone with multiple storage variants",
                 "brand": "Apple",
-                "categoryId": "69dc07814012a472efe02618",
+                "categoryId": "000000000000000000000000",
                 "basePrice": 32000,
                 "images": [
                   "https://upload.wikimedia.org/wikipedia/commons/f/f3/IPhone_15_Pro_Max.jpeg",
@@ -991,7 +1043,7 @@
         "security": []
       }
     },
-    "/store/69dbef4fcd9c499afb4a31a8/manage/products/69dc0bd92a409686d9ef8f77": {
+    "/store/{storeId}/manage/products/{productId}": {
       "patch": {
         "summary": "update product ",
         "deprecated": false,
@@ -999,11 +1051,27 @@
         "tags": [],
         "parameters": [
           {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": false,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MjkwNTI2OSwiZXhwIjoxNzc0MjAxMjY5fQ.WX3E35Zr_H6wUml5Zq-pSAoCrB9nkopaJPwpHqNA64s",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1016,7 +1084,7 @@
                 "type": "object",
                 "properties": {}
               },
-              "example": "// {\r\n//   \"name\": \"iPhone 15 Pro Max\",\r\n//   \"description\": \"نسخة محدثة من المنتج مع وصف أوضح\",\r\n//   \"brand\": \"Apple\"\r\n// }\r\n\r\n// __________________________________\r\n\r\n// {\r\n//   \"basePrice\": 28000,\r\n//   \"images\": [\r\n//     \"https://cdn.example.com/products/iphone-1.jpg\",\r\n//     \"https://cdn.example.com/products/iphone-2.jpg\"\r\n//   ],\r\n//   \"tags\": [\"mobile\", \"apple\", \"premium\"],\r\n//   \"isActive\": true\r\n// }\r\n\r\n\r\n// ______________________________________________________________\r\n// {\r\n//   \"variants\": [\r\n//     {\r\n//       \"_id\": \"66f1e4a2b7d9a00000000001\",\r\n//       \"sku\": \"IPH15PM-256-BLK\",\r\n//       \"price\": 32000,\r\n//       \"salePrice\": 30000,\r\n//       \"saleStartAt\": \"2026-04-12T00:00:00.000Z\",\r\n//       \"saleEndAt\": \"2026-04-20T23:59:59.000Z\",\r\n//       \"isDefault\": true,\r\n//       \"attributes\": [\r\n//         { \"name\": \"Storage\", \"value\": \"256GB\" },\r\n//         { \"name\": \"Color\", \"value\": \"Black\" }\r\n//       ],\r\n//       \"images\": [\"https://cdn.example.com/variants/black.jpg\"]\r\n//     },\r\n//     {\r\n//       \"_id\": \"66f1e4a2b7d9a00000000002\",\r\n//       \"sku\": \"IPH15PM-512-BLU\",\r\n//       \"price\": 36000,\r\n//       \"attributes\": [\r\n//         { \"name\": \"Storage\", \"value\": \"512GB\" },\r\n//         { \"name\": \"Color\", \"value\": \"Blue\" }\r\n//       ]\r\n//     }\r\n//   ],\r\n//   \"defaultVariantId\": \"66f1e4a2b7d9a00000000001\"\r\n// }\r\n// _________________________________________________________________________________________________\r\n// {\r\n//   \"addVariant\": {\r\n//     \"sku\": \"IPH15PM-1TB-NAT\",\r\n//     \"price\": 42000,\r\n//     \"salePrice\": 39999,\r\n//     \"saleStartAt\": \"2026-04-12T00:00:00.000Z\",\r\n//     \"saleEndAt\": \"2026-04-15T23:59:59.000Z\",\r\n//     \"isDefault\": false,\r\n//     \"attributes\": [\r\n//       { \"name\": \"Storage\", \"value\": \"1TB\" },\r\n//       { \"name\": \"Color\", \"value\": \"Natural Titanium\" }\r\n//     ],\r\n//     \"images\": [\"https://cdn.example.com/variants/1tb.jpg\"]\r\n//   }\r\n// }\r\n\r\n// _________________________________________________________________________________________________\r\n// {\r\n//   \"defaultVariantId\": \"66f1e4a2b7d9a00000000002\"\r\n// }\r\n\r\n\r\n\r\n"
+              "example": "// {\r\n//   \"name\": \"iPhone 15 Pro Max\",\r\n//   \"description\": \"نسخة محدثة من المنتج مع وصف أوضح\",\r\n//   \"brand\": \"Apple\"\r\n// }\r\n\r\n// __________________________________\r\n\r\n// {\r\n//   \"basePrice\": 28000,\r\n//   \"images\": [\r\n//     \"https://cdn.example.com/products/iphone-1.jpg\",\r\n//     \"https://cdn.example.com/products/iphone-2.jpg\"\r\n//   ],\r\n//   \"tags\": [\"mobile\", \"apple\", \"premium\"],\r\n//   \"isActive\": true\r\n// }\r\n\r\n\r\n// ______________________________________________________________\r\n// {\r\n//   \"variants\": [\r\n//     {\r\n//       \"_id\": \"000000000000000000000000\",\r\n//       \"sku\": \"IPH15PM-256-BLK\",\r\n//       \"price\": 32000,\r\n//       \"salePrice\": 30000,\r\n//       \"saleStartAt\": \"2026-04-12T00:00:00.000Z\",\r\n//       \"saleEndAt\": \"2026-04-20T23:59:59.000Z\",\r\n//       \"isDefault\": true,\r\n//       \"attributes\": [\r\n//         { \"name\": \"Storage\", \"value\": \"256GB\" },\r\n//         { \"name\": \"Color\", \"value\": \"Black\" }\r\n//       ],\r\n//       \"images\": [\"https://cdn.example.com/variants/black.jpg\"]\r\n//     },\r\n//     {\r\n//       \"_id\": \"000000000000000000000000\",\r\n//       \"sku\": \"IPH15PM-512-BLU\",\r\n//       \"price\": 36000,\r\n//       \"attributes\": [\r\n//         { \"name\": \"Storage\", \"value\": \"512GB\" },\r\n//         { \"name\": \"Color\", \"value\": \"Blue\" }\r\n//       ]\r\n//     }\r\n//   ],\r\n//   \"defaultVariantId\": \"000000000000000000000000\"\r\n// }\r\n// _________________________________________________________________________________________________\r\n// {\r\n//   \"addVariant\": {\r\n//     \"sku\": \"IPH15PM-1TB-NAT\",\r\n//     \"price\": 42000,\r\n//     \"salePrice\": 39999,\r\n//     \"saleStartAt\": \"2026-04-12T00:00:00.000Z\",\r\n//     \"saleEndAt\": \"2026-04-15T23:59:59.000Z\",\r\n//     \"isDefault\": false,\r\n//     \"attributes\": [\r\n//       { \"name\": \"Storage\", \"value\": \"1TB\" },\r\n//       { \"name\": \"Color\", \"value\": \"Natural Titanium\" }\r\n//     ],\r\n//     \"images\": [\"https://cdn.example.com/variants/1tb.jpg\"]\r\n//   }\r\n// }\r\n\r\n// _________________________________________________________________________________________________\r\n// {\r\n//   \"defaultVariantId\": \"000000000000000000000000\"\r\n// }\r\n\r\n\r\n\r\n"
             }
           }
         },
@@ -1034,9 +1102,7 @@
           }
         },
         "security": []
-      }
-    },
-    "/store/69dbef4fcd9c499afb4a31a8/manage/products/69dc08e777975b1fb963840a": {
+      },
       "get": {
         "summary": "get my product",
         "deprecated": false,
@@ -1044,11 +1110,27 @@
         "tags": [],
         "parameters": [
           {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MjkwNTI2OSwiZXhwIjoxNzc0MjAxMjY5fQ.WX3E35Zr_H6wUml5Zq-pSAoCrB9nkopaJPwpHqNA64s",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1076,11 +1158,27 @@
         "tags": [],
         "parameters": [
           {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MjkwNTI2OSwiZXhwIjoxNzc0MjAxMjY5fQ.WX3E35Zr_H6wUml5Zq-pSAoCrB9nkopaJPwpHqNA64s",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1102,7 +1200,7 @@
         "security": []
       }
     },
-    "/store/69dbef4fcd9c499afb4a31a8/manage/dashboard": {
+    "/store/{storeId}/manage/dashboard": {
       "get": {
         "summary": "get my dashboard",
         "deprecated": false,
@@ -1110,11 +1208,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTc5MzA2OCwiZXhwIjoxNzczMDg5MDY4fQ.AXEoa7K2cC1gX0hkGFwtHTwrE9I1Ma8rxAUN3G_7HXM",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1151,8 +1257,8 @@
                 ]
               },
               "example": {
-                "name": "AlA7madi",
-                "email": "moh1amm1ed111@1e1111am111ple111.com",
+                "name": "Example Store",
+                "email": "user@example.com",
                 "categoryName": "shoes",
                 "openingTime": "12:00",
                 "closingTime": "20:00"
@@ -1188,7 +1294,7 @@
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5ODc4OTJkMTFmNTA4MTQwYjUwOTk4NSIsImlhdCI6MTc3MjgyOTg3OSwiZXhwIjoxNzc0MTI1ODc5fQ.jtwbEKKdpuavELYGBx6jsvaqu5pVbDsmQTM8Vc14IBI",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1210,7 +1316,7 @@
         "security": []
       }
     },
-    "/store/69dbef4fcd9c499afb4a31a8/manage/settings": {
+    "/store/{storeId}/manage/settings": {
       "patch": {
         "summary": "store settings",
         "deprecated": false,
@@ -1218,11 +1324,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5ODc4OTJkMTFmNTA4MTQwYjUwOTk4NSIsImlhdCI6MTc3MjgyOTg3OSwiZXhwIjoxNzc0MTI1ODc5fQ.jtwbEKKdpuavELYGBx6jsvaqu5pVbDsmQTM8Vc14IBI",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1264,7 +1378,7 @@
         "security": []
       }
     },
-    "/store/69aa5c3e27668940f64adaf5": {
+    "/store/{storeId}": {
       "delete": {
         "summary": "delete store",
         "deprecated": false,
@@ -1272,11 +1386,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MjkwNTI2OSwiZXhwIjoxNzc0MjAxMjY5fQ.WX3E35Zr_H6wUml5Zq-pSAoCrB9nkopaJPwpHqNA64s",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1300,6 +1422,46 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {}
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      },
+      "get": {
+        "summary": "get products in store (public)",
+        "deprecated": false,
+        "description": "",
+        "tags": [],
+        "parameters": [
+          {
+            "name": "storeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "description": "",
+            "example": "Bearer {{ACCESS_TOKEN}}",
+            "schema": {
+              "type": "string",
+              "default": "Bearer {{ACCESS_TOKEN}}"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -1338,7 +1500,7 @@
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTc5MzA2OCwiZXhwIjoxNzczMDg5MDY4fQ.AXEoa7K2cC1gX0hkGFwtHTwrE9I1Ma8rxAUN3G_7HXM",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1406,7 +1568,7 @@
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3Mjc3NDU4MiwiZXhwIjoxNzc0MDcwNTgyfQ.48zMHT2X4vOykNe6fdrpl1AGmCuH_v3kMBrWTZ0Ht8E",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1443,8 +1605,8 @@
                 ]
               },
               "example": {
-                "name": "al nagmkj",
-                "email": "mohamadhassan57546@gmail.com",
+                "name": "Example Store",
+                "email": "user@example.com",
                 "categoryName": "shoes",
                 "openingTime": "12:00",
                 "closingTime": "20:00"
@@ -1468,7 +1630,7 @@
         "security": []
       }
     },
-    "/store/category/69aa5c7f27668940f64adafd": {
+    "/store/category/{id}": {
       "get": {
         "summary": "get store by category",
         "deprecated": false,
@@ -1476,11 +1638,19 @@
         "tags": [],
         "parameters": [
           {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "Authorization",
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTc5MzA2OCwiZXhwIjoxNzczMDg5MDY4fQ.AXEoa7K2cC1gX0hkGFwtHTwrE9I1Ma8rxAUN3G_7HXM",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1548,7 +1718,7 @@
             "in": "header",
             "description": "",
             "required": true,
-            "example": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5OGIyZjFhMjdkODg1ZWI0NzZjOGRmMSIsImlhdCI6MTc3MTc5MzA2OCwiZXhwIjoxNzczMDg5MDY4fQ.AXEoa7K2cC1gX0hkGFwtHTwrE9I1Ma8rxAUN3G_7HXM",
+            "example": "Bearer {{ACCESS_TOKEN}}",
             "schema": {
               "type": "string"
             }
@@ -1588,40 +1758,6 @@
             }
           }
         },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {}
-                }
-              }
-            }
-          }
-        },
-        "security": []
-      }
-    },
-    "/store/69dbef4fcd9c499afb4a31a8": {
-      "get": {
-        "summary": "get products in store (public)",
-        "deprecated": false,
-        "description": "",
-        "tags": [],
-        "parameters": [
-          {
-            "name": "Authorization",
-            "in": "header",
-            "description": "",
-            "example": "Bearer {{ACCESS_TOKEN}}",
-            "schema": {
-              "type": "string",
-              "default": "Bearer {{ACCESS_TOKEN}}"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "",
@@ -1754,7 +1890,7 @@
                 "properties": {}
               },
               "example": {
-                "variantId": "69dbf48f4012a472efe02612",
+                "variantId": "000000000000000000000000",
                 "quantity": 4
               }
             }
@@ -1777,13 +1913,21 @@
         "security": []
       }
     },
-    "/cart/item/69dbf48f4012a472efe02612/decrease": {
+    "/cart/item/{variantId}/decrease": {
       "patch": {
         "summary": "decrease cart item",
         "deprecated": false,
         "description": "",
         "tags": [],
         "parameters": [
+          {
+            "name": "variantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",
@@ -1825,13 +1969,21 @@
         "security": []
       }
     },
-    "/cart/item/69dbf48f4012a472efe02612": {
+    "/cart/item/{variantId}": {
       "delete": {
         "summary": "remove cart item",
         "deprecated": false,
         "description": "",
         "tags": [],
         "parameters": [
+          {
+            "name": "variantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",
@@ -1945,7 +2097,7 @@
                 "properties": {}
               },
               "example": {
-                "variantId": "69dbf48f4012a472efe02612"
+                "variantId": "000000000000000000000000"
               }
             }
           },
@@ -1967,13 +2119,21 @@
         "security": []
       }
     },
-    "/wishlist/item/69dbf48f4012a472efe02612": {
+    "/wishlist/item/{variantId}": {
       "delete": {
         "summary": "remove cart item",
         "deprecated": false,
         "description": "",
         "tags": [],
         "parameters": [
+          {
+            "name": "variantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",
@@ -2078,11 +2238,11 @@
                 "properties": {}
               },
               "example": {
-                "street": "7 شارع النصر",
-                "city": "Mansoura",
-                "distanceMark": "جنب صيدلية العزبي",
-                "phone": "01055556666",
-                "notes": "الدور التالت",
+                "street": "123 Example St",
+                "city": "Example City",
+                "distanceMark": "Near Example Landmark",
+                "phone": "01000000000",
+                "notes": "Floor 1",
                 "isDefault": false
               }
             }
@@ -2153,13 +2313,21 @@
         "security": []
       }
     },
-    "/addresses/69ece55397fba2bf8f591e91": {
+    "/addresses/{addressId}": {
       "get": {
         "summary": "get address by id",
         "deprecated": false,
         "description": "",
         "tags": [],
         "parameters": [
+          {
+            "name": "addressId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",
@@ -2192,15 +2360,21 @@
           }
         },
         "security": []
-      }
-    },
-    "/addresses/69ece54f97fba2bf8f591e90": {
+      },
       "patch": {
         "summary": "update address by id",
         "deprecated": false,
         "description": "",
         "tags": [],
         "parameters": [
+          {
+            "name": "addressId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",
@@ -2220,7 +2394,7 @@
                 "properties": {}
               },
               "example": {
-                "street": "20 Ramses St",
+                "street": "123 Example St",
                 "city": "Cairo",
                 "distanceMark": "Near Train Station",
                 "notes": "New home address"
@@ -2250,15 +2424,21 @@
           }
         },
         "security": []
-      }
-    },
-    "/addresses/69ece50597fba2bf8f591e8f": {
+      },
       "delete": {
         "summary": "delete address by id ",
         "deprecated": false,
         "description": "",
         "tags": [],
         "parameters": [
+          {
+            "name": "addressId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",
@@ -2305,13 +2485,21 @@
         "security": []
       }
     },
-    "/addresses/69ece54f97fba2bf8f591e90/default": {
+    "/addresses/{addressId}/default": {
       "patch": {
         "summary": "update address by id Copy",
         "deprecated": false,
         "description": "",
         "tags": [],
         "parameters": [
+          {
+            "name": "addressId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "Authorization",
             "in": "header",

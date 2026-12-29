@@ -19,9 +19,9 @@ import deliveryRouter from "./apis/order/router/delivery.router";
 import paymentRouter from "./apis/order/router/payment.router";
 import notificationRouter from "./apis/notifications/router/notification.router";
 import { initSocketServer } from "./socket/socket.server";
-import swaggerDocs from "../swagger/swagger-docs";
+import swaggerDocs from "./config/swagger-docs";
+import userRouter from "./apis/user/router/user.router";
 
-connectDB();
 const app = express();
 app.use(express.json());
 app.use(cookieParser());
@@ -29,6 +29,7 @@ app.use(xss);
 app.use(helmet());
 app.use(quickValidate);
 app.use("/auth", authRouter);
+app.use("/user", userRouter);
 app.use("/categories", categoryRouter);
 app.use("/store", storeRouter);
 app.use("/cart", cartRouter);
@@ -39,12 +40,22 @@ app.use("/orders", orderRouter);
 app.use("/delivery", deliveryRouter);
 app.use("/payments", paymentRouter);
 app.use("/notifications", notificationRouter);
-swaggerDocs(app);
+if (environment.NODE_ENV !== "production") {
+  swaggerDocs(app);
+}
 app.use(globalErrorHandler);
 
 const server = createServer(app);
 initSocketServer(server);
 
-server.listen(environment.PORT, () => {
-  console.log(`Server running on port ${environment.PORT}`);
+async function startServer(): Promise<void> {
+  await connectDB();
+  server.listen(environment.PORT, () => {
+    console.log(`Server running on port ${environment.PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error("Failed to start server:", err);
+  process.exit(1);
 });

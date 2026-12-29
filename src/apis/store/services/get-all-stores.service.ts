@@ -40,7 +40,6 @@ export const getAllStoresAdmin = async (
       .populate("ownerId", "name email")
       .sort({ name: 1 })
       .lean();
-    console.log(stores); ///
     return stores.map((store) => mapStoreResponse(store, { includeOwner: true })) as IStoreResponse[];
   } catch (error: any) {
     throw error;

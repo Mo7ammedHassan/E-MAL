@@ -14,10 +14,15 @@ const orderRouter = Router();
 orderRouter.use(authorized);
 
 orderRouter.get("/", getUserOrdersHandler);
+
 orderRouter.get("/:orderId", getUserOrderHandler);
+
 orderRouter.post("/", validate(createOrderSchema), createOrderHandler);
+
 orderRouter.patch("/:orderId/accept-partial", acceptPartialOrderHandler);
+
 orderRouter.patch("/:orderId/cancel", cancelOrderHandler);
+
 orderRouter.post("/:orderId/pay", createPaymentIntentHandler);
 
 export default orderRouter;

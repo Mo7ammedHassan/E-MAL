@@ -1,5 +1,5 @@
 import { NextFunction, Request, RequestHandler, Response } from "express";
-import emailSendCodeVerificationService from "../services/email-send-code-verifcation.service";
+import emailSendCodeVerificationService from "../services/email-send-code-verification.service";
 
 const sendCodeEmailVerification: RequestHandler<
   {},

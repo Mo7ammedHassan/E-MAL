@@ -1,6 +1,5 @@
 import { NextFunction, Request, RequestHandler, Response } from "express";
 import getStoreByIdService from "../services/get-store-by-id.service";
-import { create } from "domain";
 
 export const getStoreByIdHandler: RequestHandler = async (
   req: Request,

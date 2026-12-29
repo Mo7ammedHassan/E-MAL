@@ -8,8 +8,8 @@ interface IAttribute {
 }
 
 const attributeSchema = new Schema<IAttribute>({
-  name: { type: String, required: true },
-  value: { type: String, required: true }
+  name: { type: String, required: true },// size
+  value: { type: String, required: true }// xl
 },{ _id:false })
 
 

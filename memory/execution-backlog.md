@@ -1,0 +1,586 @@
+# E-Mall Master Execution Backlog (Batched)
+
+> **Audit date:** 2026-12-29  
+> **TypeScript baseline:** `npx tsc --noEmit` passes with **0 errors** (`strict: true`).  
+> **Git baseline:** Only 1 initial commit (`15c1735`); active `src/` tree is uncommitted.  
+> **Source audit files:** [01-business-rules-and-gaps.md](01-business-rules-and-gaps.md), [02-security-audit.md](02-security-audit.md), [03-bugs-and-tech-debt.md](03-bugs-and-tech-debt.md), [04-resume-roadmap.md](04-resume-roadmap.md).
+
+## Execution Ground Rules (MANDATORY)
+- Execute **one batch at a time** in order (dependencies flow top-down), starting with **Batch 1**.
+- **Independent Review Gate (every batch):**
+  1. Main agent implements the batch.
+  2. Launch an **independent read-only subagent** (`research` type — **no file edits**) to review all changes in that batch, verify every task, and report bugs, regressions, or security flaws.
+  3. Main agent fixes every valid finding returned by the reviewer subagent.
+  4. Verify with `npx tsc --noEmit` (plus `npm run build` / relevant tests once wired) and inspect `git diff --stat`.
+  5. Create a clean `git commit` for the batch (do **not** `git push` unless explicitly requested).
+- Mark completed checkboxes `[x]` and update the Batch Overview status below.
+- Never paste real secrets, passwords, emails, phone numbers, or tokens into docs or commits.
+
+## Tag Legend
+- `[SEC-CRITICAL]` — Critical security vulnerability (exploit/bypass/data leak)
+- `[SEC-HIGH]` — High severity security issue
+- `[SEC-MED]` — Medium/Low security hardening issue
+- `[BUG]` — Functional / logic / data-integrity bug in existing code
+- `[PERF]` — Performance bottleneck / unbounded query
+- `[INDEX]` — Missing or misconfigured MongoDB index
+- `[HYGIENE]` — Dead code, typos, docs drift, DevOps/build/repo cleanup
+- `[FEATURE]` — Unimplemented feature or missing business-core module
+
+## Batch Overview
+
+| Batch | Part | Scope | Priority | Status |
+|---|---|---|---|---|
+| Batch 1 | Part 1 — Existing Code | Repo Hygiene, Build Config, Swagger Scrub & Git Baseline | P0 | `[x] Done` |
+| Batch 2 | Part 1 — Existing Code | Core Express 5 Middleware, Error Handling, CORS, Slugs & Response Mappers | P0 | `[ ] Pending` |
+| Batch 3 | Part 1 — Existing Code | Auth, Sessions, Passwords & Account Security | P0 | `[ ] Pending` |
+| Batch 4 | Part 1 — Existing Code | Notifications & Socket.IO Fixes | P0 | `[ ] Pending` |
+| Batch 5 | Part 1 — Existing Code | Store, Products & Categories Fixes | P0 | `[ ] Pending` |
+| Batch 6 | Part 1 — Existing Code | Cart, Wishlist & Address Fixes | P0 | `[ ] Pending` |
+| Batch 7 | Part 1 — Existing Code | Order, Delivery & Payment Hardening | P0 | `[ ] Pending` |
+| Batch 8 | Part 1 — Existing Code | Database Indexes & List Pagination | P1 | `[ ] Pending` |
+| Batch 9 | Part 2 — Unimplemented | Inventory / Stock Management & `salesCount` Updates | P1 | `[ ] Pending` |
+| Batch 10 | Part 2 — Unimplemented | Mall Identity (`store.floor`) & Delivery Fee Engine | P1 | `[ ] Pending` |
+| Batch 11 | Part 2 — Unimplemented | Financial Core: Main/Escrow Wallet, Store Wallets, Ledger & Commissions | P1 | `[ ] Pending` |
+| Batch 12 | Part 2 — Unimplemented | Store Payout Methods, Accounting Workflow (`Role.ACCOUNTING`) & COD Settlement | P1 | `[ ] Pending` |
+| Batch 13 | Part 2 — Unimplemented | Real Payment Gateway (Kashier / Paymob), `Payment` Collection & Delivery Proof | P1 | `[ ] Pending` |
+| Batch 14 | Part 2 — Unimplemented | Automated Integration Test Suite & OpenAPI / Swagger Regeneration | P2 | `[ ] Pending` |
+| Batch 15 | Part 2 — Unimplemented | Deferred `drawio/e-mall.drawio` Features & External Notification Channels | P2 | `[ ] Pending` |
+| Batch 15B | Part 2 — Unimplemented | Store Owner Order Workspace (Operational Tabs, Counts, Handover & Safe Signals) | P1 | `[ ] Pending` |
+| Batch 16 | Part 3 — Speed & Perf | Query Efficiency, Lean Reads, Projections & MongoDB Pool Tuning | P2 | `[ ] Pending` |
+| Batch 17 | Part 3 — Speed & Perf | Caching Layer (Redis / TTL), Auth Lookup Cache & HTTP Cache Headers | P2 | `[ ] Pending` |
+| Batch 18 | Part 3 — Speed & Perf | Async Job Queue (Emails/Notifications/Wallet Jobs), Template Cache & Socket.IO Scaling | P2 | `[ ] Pending` |
+| Batch 19 | Part 3 — Speed & Perf | HTTP Compression, Graceful Shutdown, Observability & Load Benchmarks | P2 | `[ ] Pending` |
+
+---
+
+# PART 1: Real Issues in the Existing Codebase (Batches 1–8)
+
+---
+
+## Batch 1 — Repo Hygiene, Build Config, Swagger Scrub & Git Baseline
+
+### Tasks
+- [x] `[SEC-CRITICAL]` Scrub all hardcoded personal PII, credentials, Mongo ObjectIds, reset token, and **19 expired JWT Bearer tokens** (`swagger/output.json:542-1551`) from `swagger/e-mall.openapi.json` and `swagger/output.json` (`:52-53,100-101,294,331-332,394-396,542-1551` — replace with `<redacted>` placeholders), and rotate any affected personal credentials if reused elsewhere (and generate fresh `JWT_SECRET_KEY`/`JWT_REFRESH_SECRET_KEY` locally because exposed HS256 JWTs allow offline secret brute-forcing).
+- [x] `[SEC-CRITICAL]` Gate `/api-docs` behind `environment.NODE_ENV !== "production"` (or admin auth) in `swagger/swagger-docs.ts:5-8` and `src/app.ts:44`; stop hardcoding port `4000` in `swagger/swagger-docs.ts:10`.
+- [x] `[HYGIENE]` Fix `swagger/convert.js:6-11` so it doesn't blindly delete every nested `headers` key across the JSON tree (or deprecate it in favor of Batch 14 OpenAPI regeneration).
+- [x] `[HYGIENE]` Remove dead/clutter files & directories:
+  - `un-used-functions/verify-token.controller.ts` & `un-used-functions/verify-token.service.ts`
+  - `tsc-output.txt` (0 bytes)
+  - `src/apis/category/services/create-category.service.ts` (0 bytes)
+  - `src/apis/products-and-variants/services/get-product-by-filters.service.ts` (unused duplicate)
+  - `src/utils/replace-variable.ts` (unused, unescaped regex construction)
+  - `src/apis/notifications/services/notification.service.ts` (1-line unused re-export)
+  - `src/apis/store/services/get-cart-products-count.service.ts` (unused)
+  - `src/apis/store/services/get-wishlist-products-count.service.ts` (unused)
+  - `src/apis/wish-list/services/get-wish-list-by-id.service.ts` (unused)
+- [x] `[HYGIENE]` Consolidate duplicate doc folders: merge `generated docs/api-docs.docx` (Notifications doc) into `generated-docs/` and remove `generated docs/`.
+- [x] `[HYGIENE]` Rename `clone.t` to `.env.example` and remove the trailing `;` on `TOKEN_EXPIRES=15m;`.
+- [x] `[HYGIENE]` Update `package.json`: add `dev`, `build`, `start`, `typecheck`, and `test` scripts; move `typescript` and `@types/*` from `dependencies` to `devDependencies`.
+- [x] `[HYGIENE]` Update `tsconfig.json`: uncomment and configure `rootDir: "./src"` and `outDir: "./dist"`.
+- [x] `[BUG]` Fix startup DB connection in `src/db-connect.ts` and `src/app.ts:25,50`: await `connectDB()` before calling `server.listen()`, and exit with non-zero code on DB connection failure.
+- [x] `[SEC-CRITICAL]` Remove plaintext OTP/template `console.log` calls in `src/apis/auth/services/email-send-code-verifcation.service.ts:30-31`, and remove leftover debug logs in `src/apis/store/controller/create-store.controller.ts:13` and `src/apis/store/services/get-all-stores.service.ts:43`.
+- [x] `[HYGIENE]` Fix filename/type/import typos:
+  - Rename `src/apis/store/services/create-sotre.service.ts` -> `create-store.service.ts` (update imports).
+  - Rename `src/apis/auth/services/email-send-code-verifcation.service.ts` -> `email-send-code-verification.service.ts` (update imports).
+  - Fix `ISore` (`src/apis/store/models/store.model.ts:3`) -> `IStore`.
+  - Fix `ICarTItems` (`src/apis/cart/models/cart.model.ts:3`) -> `ICartItem`.
+  - Fix `IResponseUser.id` typed as `number` -> `string` in `src/apis/auth/types/register.types.ts:2` and `src/apis/auth/types/login.types.ts:2`.
+  - Remove unused `import { create } from "domain"` in `src/apis/store/controller/get-store-by-id.controller.ts:3`.
+- [x] `[HYGIENE]` Reconcile local Git branch with `origin/main` (`fe082d3`): switch/align local branch onto `main` based on `origin/main` **without losing any of the 18 modified + 5 new local files** (incl. `/user` module & `email-verification.validation.ts`), restore the lost `package.json` scripts (`build`, `start`, `dev`) from `origin/main`, remove leftover remote build/backup clutter (`swagger/swagger-docs.js`, `un-used-functions/*.js`, `drawio/.$e-mall.drawio.bkp`), and create the clean Batch 1 commit.
+
+### Done / Verify
+- [x] `npx tsc --noEmit` exits `0` and `npm run build` outputs compiled JS cleanly to `dist/`.
+- [x] Zero matches for redacted personal email/phone/password/token in `swagger/`.
+- [x] `git status` is clean on a baseline commit.
+
+---
+
+## Batch 2 — Core Express 5 Middleware, Error Handling, CORS, Slugs & Response Mappers
+
+### Tasks
+- [ ] `[SEC-HIGH]` Add explicit `CORS_ORIGINS` allowlist in `src/config/environment.ts` and configure CORS on both Express (`src/app.ts`, with `credentials: true` for refresh cookies) and Socket.IO (`src/socket/socket.server.ts:9-12` — replace `origin: true`).
+- [ ] `[SEC-HIGH]` Configure `app.set("trust proxy", ...)` in `src/app.ts` so `req.ip` resolves accurately behind reverse proxies (needed for rate limiters and `LoginSession.ip`).
+- [ ] `[HYGIENE]` Add explicit JSON body size limit (`express.json({ limit: "..." })`) and a 404 fallback handler before `globalErrorHandler` in `src/app.ts`.
+- [ ] `[SEC-HIGH]` Fix `src/middlewares/xss.ts:4-20` (mounted at `src/app.ts:29`):
+  - Skip password fields (`password`, `oldPassword`, `newPassword`, `confirmPassword`, `confirmNewPassword`) so valid passwords containing `<` or `>` are not silently mangled.
+  - Stop mutating Express 5's `req.query` getter (creates a throwaway object) and app-level `req.params` (always `{}`).
+- [ ] `[SEC-HIGH]` Remove global `src/middlewares/quick-validate.middleware.ts` from `src/app.ts:31` (breaks Express 5 `req.query`, never sees `req.params`, forces registration password complexity on `/auth/login`, and enforces 64-hex format on any `token` field); verify every route uses route-level Zod middlewares (`validateBody`, `validateParams`, `validateQuery`).
+- [ ] `[HYGIENE]` Fix copy-pasted JSDoc/comments referencing `req.body` instead of `req.params` in `src/middlewares/validate-params.middleware.ts:7,17`.
+- [ ] `[BUG]` Fix `src/middlewares/global-error-handling.middleware.ts`:
+  - Remove 162 lines of commented-out legacy error handler (`L1-162`).
+  - Fix `handleDuplicateFieldsDB` (`L227-230`): inspect `err.keyValue` safely instead of `err.errmsg.match(...)[0]` (crashes with `TypeError` on MongoDB driver v7 / Mongoose v9).
+  - Add proper `ZodError` handling (HTTP `400` instead of `500` in prod when controllers call `schema.parse()` directly, e.g., `get-notifications.controller.ts:15`, `list-products.controller.ts:11`, `src/apis/store/products/controllers/*.ts`).
+  - Handle `BSONError` / invalid ObjectId cleanly as `400`.
+  - Replace raw `process.env.NODE_ENV === "development"` (`L201`) with `environment.NODE_ENV`.
+- [ ] `[HYGIENE]` Move `toObjectId` from `src/apis/store/products/services/shared/to-object-id.util.ts` to shared `src/utils/to-object-id.util.ts` and update imports across all 7 notification services + store/product modules.
+- [ ] `[HYGIENE]` Add shared `escapeRegex(input: string)` helper in `src/utils/escape-regex.util.ts` (consumed in Batch 5).
+- [ ] `[BUG]` Fix `src/utils/response-mappers.ts:3-38,173-260`:
+  - Guard `toCategoryRef`, `toStoreRef`, `toUserRef`, `toProductRef` against unpopulated Mongoose `ObjectId`s (currently `typeof objId === "object"` deletes `*Id` and emits `{}`).
+  - Call `.toObject()` when passed a non-`.lean()` Mongoose document before spreading `{ ...doc }`.
+  - In `mapStoreOrderResponse` (`L234,255`), extract ID safely when `storeId` is populated instead of `String(s.storeId)`.
+  - In `mapOrderResponse` (`L173-191`), map nested `stores[].storeId` and `stores[].items[].productId` refs as well.
+  - Add `mapUserResponse` / `mapNotificationResponse` helpers for consistent output.
+- [ ] `[BUG]` Fix `src/utils/create-slug-from-name.ts:7` so Arabic/non-ASCII names don't collapse to `""` (preserve Unicode letters/digits or transliterate safely).
+
+### Done / Verify
+- [ ] `npx tsc --noEmit` exits `0`.
+- [ ] Invalid query params / duplicate key / invalid ObjectId return structured `400`/`409` JSON in `NODE_ENV=production` (no `500` crash).
+- [ ] Passwords containing `<` or `>` are untouched by `xss.ts`.
+- [ ] `createSlugFromName("ملابس رجالي")` returns a non-empty slug.
+- [ ] `response-mappers` unit check confirms unpopulated `ObjectId`s remain intact IDs rather than `{}`.
+
+---
+
+## Batch 3 — Auth, Sessions, Passwords & Account Security
+
+### Tasks
+- [ ] `[SEC-CRITICAL]` Harden JWT/token secrets & claims:
+  - Remove identical hardcoded `"secret-key"` fallbacks in `src/config/environment.ts:9-12`; fail fast on startup if `JWT_SECRET_KEY`, `JWT_REFRESH_SECRET_KEY`, or `TOKEN_HASH_SECRET` are missing, too short, or identical.
+  - Add `type: "access" | "refresh"` and unique `jti` (e.g., `crypto.randomUUID()`) in `src/utils/generate-token.ts:3-8` (also fixes same-second `E11000` collision on `LoginSession.refreshToken`).
+  - Pin `algorithms: ["HS256"]` and verify token `type` in `src/utils/jwt-verification.ts:11`.
+  - Remove silent unkeyed SHA-256 fallback in `src/utils/hash-refresh-token.ts:10-20` (keep legacy lookup only if migrating existing DB rows explicitly).
+  - Clean unused `REFRESH_TOKEN_EXPIRES` / stale `// 7 days` comment / unnecessary `async` in `src/utils/auth-tokens.ts:12-17`.
+- [ ] `[SEC-CRITICAL]` Fix cross-user email verification bypass in `src/apis/auth/services/email-verification.service.ts:16-24`: filter token lookup by `{ userId: user._id, type: "verify", ... }` and explicitly assert `String(code.userId) === String(user._id)`.
+- [ ] `[SEC-CRITICAL]` Harden OTP & verification tokens:
+  - Replace `Math.random()` with `crypto.randomInt(100000, 1000000)` in `src/apis/auth/services/token.service.ts:32`.
+  - Switch `src/utils/hash-with-crypto.ts:2-8` from unkeyed SHA-256 to HMAC-SHA256 keyed with `environment.TOKEN_HASH_SECRET`.
+  - Remove `unique: true` from `VerifyTokens.token` in `src/apis/auth/models/verify-tokens.model.ts:27-45` (prevents cross-user 6-digit `E11000` collisions) and add compound lookup index `{ userId: 1, type: 1, used: 1 }`.
+  - Fix `isUsed: false` typo -> `used: false` in `src/apis/auth/services/token.service.ts:43` (and remove unused `verify` import on `L1`).
+  - Add max verification-attempt counter/lockout to prevent OTP brute force.
+- [ ] `[SEC-CRITICAL]` Re-enable and apply `authSensitiveLimiter` across ALL sensitive routes in `src/apis/auth/router/auth.route.ts:26,32,38,40-54` (`/register`, `/login`, `/logout`, `/forgot-password`, `/reset-password/:token`, `/send-code-email-verification`, `/email-verification`) and `src/apis/user/router/user.router.ts:11` (`/user/change-password`).
+- [ ] `[SEC-CRITICAL]` Enforce account status & token revocation everywhere:
+  - Check `currentUser.isActive === true` and `currentUser.deletedAt === null` in `src/middlewares/authentication.ts:24-39`, `src/apis/auth/services/refresh.service.ts:53-57`, and `src/socket/socket.server.ts:15-39` (Socket currently doesn't query `User` at all).
+  - Track/verify `passwordChangedAt` (or `tokenVersion`) against `decoded.iat` so stolen access tokens die after password change/reset.
+  - Fix `startsWith("Bearer ")` (with trailing space) and catch invalid `decoded.id` (`401` instead of `BSONError` `500`) in `authentication.ts:12,23`.
+  - Standardize `src/middlewares/authorized.ts:10,13` to delegate errors via `AppError` (consistent `status: "fail"`).
+- [ ] `[SEC-HIGH]` Fix refresh token flow in `src/apis/auth/services/refresh.service.ts:22-70`:
+  - Call `jwt.verify` with `JWT_REFRESH_SECRET_KEY`, `algorithms: ["HS256"]`, and assert `type === "refresh"`.
+  - Explicitly check `session.expiresAt > new Date()` (don't rely solely on MongoDB's ~60s TTL sweep).
+  - Wrap old session revocation + new session creation in a MongoDB transaction (avoids accidental reuse-detection lockout if `create` fails).
+- [ ] `[BUG]` Fix cookie expiry & logout:
+  - Replace startup-frozen `expires: new Date(Date.now() + ...)` in `src/options/cookie-options.ts:4-9` with dynamic `maxAge: environment.REFRESH_TOKEN_EXPIRES` (or factory function).
+  - Fix `src/apis/auth/controllers/logout.controller.ts:14-21`: return structured `{ status, message }` JSON instead of bare strings, remove `expires` from `res.clearCookie` options (Express 5 deprecation), remove unused imports `CookieOptions`/`environment`.
+  - Change `GET /auth/logout` -> `POST /auth/logout` in `src/apis/auth/router/auth.route.ts:38`.
+- [ ] `[SEC-HIGH]` Fix password reset flow:
+  - Wire `src/apis/auth/services/logoutAllDevices.service.ts` into `src/apis/auth/services/reset-password.service.ts:12-35` so stolen refresh tokens are revoked.
+  - Consume the reset token atomically (`findOneAndDelete` / `findOneAndUpdate`) before slow `bcrypt.hash` to eliminate TOCTOU token reuse race; remove redundant `markTokenUsed` right before `deleteOne()` (`L30-32`).
+  - Invalidate prior unused reset tokens for the same user in `src/apis/auth/services/request-password-reset.service.ts:12`.
+  - Fix broken `resetUrl` in `src/apis/auth/services/email-forgot-password.service.ts:7` (currently points to backend `POST` endpoint -> 404 on click; point to `FRONTEND_URL` from `environment.ts` instead of raw `process.env.BASE_URL`).
+  - Fix CWD-dependent template paths (`"./src/apis/auth/templates/..."`) in `email-forgot-password.service.ts:7-12` and `email-send-code-verification.service.ts:19-22` using `path.join(__dirname, "../templates/...")`.
+  - Resolve deactivated account reactivation mismatch (`login.service.ts:18-22`, `register.service.ts:35-40`, `reset-password.service.ts:28`): either reactivate on verified reset (`isActive: true`) or update error messages to instruct contacting support.
+- [ ] `[BUG]` Fix `change-password` flow (`src/apis/user/services/change-password.service.ts:29-62`, `src/apis/user/controller/change-password.controller.ts:18-28`):
+  - Return the newly created `{ token, refreshToken }` from the service, set the new `refreshToken` cookie in the controller, and return the new access `token` (stops immediate reuse-detection lockout).
+  - Throw `AppError` with `400` (not `401`) for validation errors and replace plain `new Error(...)` in controller with `AppError`.
+- [ ] `[SEC-MED]` Mitigate enumeration & finish auth consistency fixes:
+  - Return generic messages (and perform dummy `bcrypt.compare` when user is missing) in `login.service.ts:15-28`, `request-password-reset.service.ts:9-11`, `email-send-code-verification.service.ts:11`, and `email-verification.service.ts:10-14`.
+  - Add `.max(128)` cap to password fields in `register.validation.ts:17-22`, `reset-password.validation.ts:4-16`, and `change-password.validation.ts:4-23` (matching `login.validation.ts:12`).
+  - Add route-level Zod param validation for `:token` on `POST /auth/reset-password/:token`.
+  - Decide & enforce `isEmailVerified` policy (block login vs block checkout — confirm product decision before enforcing hard block on login).
+  - Fix swapped HTTP status codes (`register.controller.ts:30` -> `201`, `login.controller.ts:25` -> `200`).
+  - Fix `email-verification.controller.ts:11` (`401` -> `400` for missing body fields).
+  - Await `sessionDb.endSession()` inside a `finally` block in `register.service.ts:75,85` and remove unused `createdCart`/`createdWishList` vars (`L25-26`).
+  - Include `phoneNumber` consistently in `register.controller.ts:34-38` (using `mapUserResponse`).
+
+### Done / Verify
+- [ ] `npx tsc --noEmit` exits `0`.
+- [ ] Cross-user OTP verification returns `400`/`401` (fails).
+- [ ] Two rapid logins in the same second succeed without `E11000`.
+- [ ] Deactivated user is rejected on REST, `/auth/refresh`, and Socket.IO handshake.
+- [ ] `change-password` returns a working new access token & cookie; subsequent `/auth/refresh` succeeds.
+- [ ] `reset-password` revokes all old sessions.
+- [ ] Rate limiter triggers `429` on repeated `/auth/login` or `/auth/email-verification` attempts.
+
+---
+
+## Batch 4 — Notifications & Socket.IO Fixes
+
+### Tasks
+- [ ] `[BUG]` Fix store-owner notification recipient in `src/apis/notifications/services/notify-order-event.service.ts:79-88,172-182`: resolve each `Store.ownerId` (`User._id`) instead of passing `recipientId: String(storeId)`.
+- [ ] `[PERF]` Dispatch multi-store notifications in parallel (`Promise.allSettled`) instead of sequential `await` inside a `for` loop in `notify-order-event.service.ts`.
+- [ ] `[BUG]` Fix full-store rejection notification gap in `notify-order-event.service.ts:126-130`: `notifyMissingItems` currently returns early when `order.missingItems.length === 0`, silencing full rejections sent with only `rejectionReason`.
+- [ ] `[BUG]` Fix double-nested `count` in `GET /notifications/unread-count` (`src/apis/notifications/controllers/get-unread-count.controller.ts:14-15` & `get-unread-count.service.ts:12`) -> return `{ status: "success", data: { count: N } }`.
+- [ ] `[SEC-MED]` Cap max `limit` (e.g., `.max(100)`) in `src/apis/notifications/validations/notification.validation.ts:15-21` and add limit/pagination to `src/apis/notifications/services/get-unread-notifications.service.ts:9-12`.
+- [ ] `[BUG]` Preserve existing `readAt` if already read in `src/apis/notifications/services/mark-as-read.service.ts:14-18` and return the updated notification in `src/apis/notifications/controllers/mark-notification-read.controller.ts:15`.
+- [ ] `[HYGIENE]` Clean/align unused notification artifacts: `NotificationEventDefinitions` (`notification.constants.ts:34-94`), unused `STORE_PREPARING`/`STORE_READY`/`STORE_REJECTED`/`STORE_ORDER` (`order-notification.constants.ts:10-12,23`), unused `mongoose`/`AppError` imports (`notify-order-event.service.ts:1,3,10`), and unused `getSocketServerInstance` (`src/socket/socket.server.ts:55`).
+
+### Done / Verify
+- [ ] `npx tsc --noEmit` exits `0`.
+- [ ] Creating/cancelling an order persists notification with `recipientId === store.ownerId` and delivers via Socket.IO room for the owner.
+- [ ] `GET /notifications/unread-count` returns `{ status: "success", data: { count: <number> } }`.
+- [ ] Store full rejection (without `missingItems`) sends a notification to the customer.
+
+---
+
+## Batch 5 — Store, Products & Categories Fixes
+
+### Tasks
+
+#### Stores (`src/apis/store/`)
+- [ ] `[BUG]` Fix route shadowing in `src/apis/store/router/store.router.ts:48,61`: move `GET /my-store` ABOVE `GET /:storeId`. Remove unmounted handler imports (`softDeleteStoreHandler`, `getMyStoreHandler` on `L6,13`) or wire them explicitly. Add `validateParams` ObjectId validation across store routes (`L41-151`).
+- [ ] `[BUG]` Fix `DELETE /store/:storeId/manage/delete` (`src/apis/store/controller/delete-store.controller.ts:50`): read `req.params.storeId` instead of `req.params.id` (currently always `404`). In `delete-store.service.ts:48-68`, block deletion if open orders exist (or define rule), deactivate store + cascade deactivate its products + strip items from carts/wishlists, and align response message with actual soft-delete behavior.
+- [ ] `[BUG]` Allow `Role.ADMIN` in `src/apis/store/products/services/shared/ensure-store-for-owner.util.ts:9-25` and `src/apis/store/controller/dashboard.controller.ts:14-18` (and read `req.params.storeId` instead of `Store.findOne({ ownerId: user.id })`).
+- [ ] `[BUG]` Fix store creation in `src/apis/store/services/create-store.service.ts:61-62` (post-Batch-1 rename): only promote `Role.USER` -> `Role.OWNER` (never demote `admin`/`accounting`/`fulfillment`) and `await user.save()`.
+- [ ] `[SEC-HIGH]` Add strict Zod validation middleware to `PATCH /store/:storeId/manage/settings` (`src/apis/store/router/store.router.ts:69-74`, `src/apis/store/services/update-store.service.ts:30-57`) to block NoSQL operator injection (e.g., `{ "name": { "$ne": "" } }`), validate `logo`, `openingTime`/`closingTime` (`HH:MM` regex), `authorizedBrand`, `categoryId`, and restrict `isActive` toggling strictly to `Role.ADMIN`.
+- [ ] `[BUG]` Fix `HH:MM` regex and copy-pasted `"Category name is required"` messages in `src/apis/store/validations/create-store.validation.ts:8-9,32-33,44-55`.
+- [ ] `[BUG]` Fix `GET /store/admin` filter logic in `src/apis/store/services/get-all-stores.service.ts:32-38` (`filterByActive === false` dead code + pass `query` into `Store.find(query)`).
+- [ ] `[SEC-MED]` Hide inactive stores on `GET /store/:storeId` (`src/apis/store/services/get-store-by-id.service.ts:7-17`) for non-admins and drop unnecessary `.populate("ownerId")` (discarded by `mapStoreResponse`).
+- [ ] `[HYGIENE]` Remove dead admin branch on public `GET /store/category/:categoryId` (`src/apis/store/controller/get-stores-by-category.controller.ts:22-30`) or add optional auth middleware; remove unused `createSlugFromName` import (`update-store.service.ts:6`).
+- [ ] `[PERF]`/`[BUG]` Fix `src/apis/store/services/store-stats.service.ts:34-79`: move `$match` BEFORE `$unwind` in `Cart`, `WishList`, and `Order` aggregations; exclude `cancelled`, `rejected`, and unpaid/failed orders from `bestSelling`.
+- [ ] `[BUG]` Fix `src/apis/store/services/get-my-order.service.ts:22-27` and `get-my-orders.service.ts:19-24`: drop unnecessary `.populate("userId", "name email")`, remove unused `mapOrderResponse` imports, and ensure `item.productId` stays valid (fixed via Batch 2 mapper or explicit snapshot fields).
+
+#### Products (`src/apis/products-and-variants/` & `src/apis/store/products/`)
+- [ ] `[BUG]` Add missing `images` field to `productSchema` in `src/apis/products-and-variants/model/products-and-variants.model.ts:69-104` (currently silently stripped by Mongoose strict mode).
+- [ ] `[SEC-MED]` Require parent `Store` to be `isActive: true, deletedAt: null` on `GET /products` and `GET /products/:slug` (`src/apis/products-and-variants/services/product.service.ts:103,367`).
+- [ ] `[SEC-HIGH]` Escape search strings with `escapeRegex()` and cap length in `product.service.ts:127`, `list-store-products-public.service.ts:21`, and `list-my-store-products.service.ts:27`.
+- [ ] `[SEC-MED]` Replace unbounded `.passthrough()` in `src/apis/products-and-variants/validations/product.validation.ts:78-91` with bounded attribute key/value limits (prevent oversized aggregation pipelines).
+- [ ] `[PERF]` Replace catastrophic O(Products × Orders) `$lookup` + double `$unwind` in `GET /products?sort=best-selling` (`product.service.ts:217-241`) with indexed `salesCount` sort.
+- [ ] `[BUG]` Fix `?isActive=false` boolean coercion in `src/apis/store/products/validations/store-product.validation.ts:111` (replace `z.coerce.boolean()` with explicit `"true"`/`"false"` parser).
+- [ ] `[BUG]` Fix sale price edge cases in `src/apis/products-and-variants/services/resolve-variant-price.util.ts:15-37`: require valid `saleStartAt`/`saleEndAt` when set, align `>` vs `>=` validation (`store-product.validation.ts:23`, `validate-sale-window.util.ts:16`).
+- [ ] `[BUG]` Align `minPrice`/`maxPrice` filters and `price-asc`/`price-desc` sorting in `product.service.ts:133-140,245-248` to account for active `salePrice`; decorate variants in `getProductBySlug` (`L391`); accept both `storeId` and `shopId` in `get-product-by-slug.controller.ts:14`.
+- [ ] `[BUG]` Fix `createStoreProduct` & `updateMyStoreProduct`: honor `body.slug` (`create-store-product.service.ts:28`); fix `defaultVariantId` creation/replacement in `normalize-variants-for-create.util.ts:13-37` and `normalize-variants-for-update.util.ts:29-42`; align SKU uniqueness case-sensitivity (normalize/lowercase or collate index).
+- [ ] `[BUG]` Convert `src/apis/store/products/services/delete-my-store-product.service.ts:9,19` to soft-delete (`isActive: false`) + clean carts/wishlists (remove unused `decorateProductPricing` import on `L4`).
+- [ ] `[HYGIENE]` Remove unused duplicate `createVariantSchema`/`updateProductSchema` from `src/apis/products-and-variants/validations/product.validation.ts:61-75`.
+
+#### Categories (`src/apis/category/`)
+- [ ] `[SEC-MED]` Protect `GET /categories/:id/usage` with `authorized` + `isAuthorized(Role.ADMIN)` in `src/apis/category/router/category.route.ts:30`; add `validateParams` across category routes (`L30-69`).
+- [ ] `[BUG]` Fix `checkCategoryUsage` in `src/apis/category/services/category.service.ts:180-188` (replace broken `require("../../product/models/product.model")` with proper ES import of `{ Product }` from `../../products-and-variants/model/products-and-variants.model`), stop swallowing errors, and include child category count so `DELETE /categories/:id` (`L217-227`) actually protects in-use categories.
+- [ ] `[BUG]` Implement `POST /categories/:id/replace` (`category.service.ts:131-168` — currently a no-op stub: migrate stores, products, child categories, and delete old category inside a transaction), or explicitly remove/return `501` until needed.
+- [ ] `[BUG]` Prevent circular `parentId` (self-parent or descendant cycle) in `updateCategory` (`category.service.ts:111-118`).
+- [ ] `[SEC-HIGH]` Escape regex in category name duplicate checks (`category.service.ts:53,99` — e.g., `"C++"` currently throws `SyntaxError`/500).
+
+### Done / Verify
+- [ ] `npx tsc --noEmit` exits `0`.
+- [ ] `GET /store/my-store` resolves to owner's store (not `400 Invalid storeId`).
+- [ ] `DELETE /store/:storeId/manage/delete` works and cascades cleanly.
+- [ ] `Role.ADMIN` can access store management routes and isn't demoted when creating a store.
+- [ ] `PATCH /store/:storeId/manage/settings` rejects `{ "name": { "$ne": "" } }` and blocks owner from setting `isActive: true`.
+- [ ] `GET /products?search=C++` does not crash; `Product.images` persists in MongoDB.
+- [ ] `DELETE /categories/:id` blocks deleting a category used by products, stores, or subcategories.
+
+---
+
+## Batch 6 — Cart, Wishlist & Address Fixes
+
+### Tasks
+
+#### Cart (`src/apis/cart/`)
+- [ ] `[BUG]` Fix `GET /cart` (`src/apis/cart/services/get-user-cart.service.ts:12-22`): uncomment/restore `.populate("userId", ...)` and `.populate("items.storeId", ...)` (or rely cleanly on Batch 2 mapper) so `user` and `store` are not `{}`.
+- [ ] `[SEC-MED]` Require parent `Store` to be `isActive: true, deletedAt: null` in `src/apis/cart/services/selectVariant.util.ts:11-14` and `src/apis/cart/services/attach-cart-pricing.util.ts:43-57`.
+- [ ] `[BUG]` Allow decreasing/removing stale, deactivated, or deleted items in `src/apis/cart/services/decrease-cart-item.service.ts:24` (don't fail with `404 "Variant not found"` when `Product.isActive` is `false`).
+- [ ] `[PERF]` Remove wasted `attachCartPricing(cart)` calls discarded by controllers in `add-cart-item.service.ts:39,59`, `decrease-cart-item.service.ts:46`, and `remove-cart-item.service.ts:26` (or return the priced cart).
+- [ ] `[SEC-MED]` Validate ObjectId format for `variantId` and add sensible max `quantity` cap in `src/apis/cart/validations/cart.validation.ts:4-5`; add `validateParams` in `src/apis/cart/router/cart.router.ts:21-25`.
+- [ ] `[HYGIENE]` Standardize `/item` vs `/items` paths in `src/apis/cart/router/cart.router.ts:20-25` (coordinate with frontend/OpenAPI); remove invalid `ref: "Variant"` on `cart.model.ts:26`.
+
+#### Wishlist (`src/apis/wish-list/`)
+- [ ] `[SEC-MED]` Validate ObjectId format for `variantId` (`src/apis/wish-list/validation/add-item.ts:4`) and add `validateParams` (`src/apis/wish-list/router/wish-list.router.ts:16`).
+- [ ] `[HYGIENE]` Deduplicate `src/apis/wish-list/services/findVariant.util.ts` by reusing shared variant lookup helper with Cart (also enforce parent `Store.isActive: true, deletedAt: null`).
+- [ ] `[BUG]` Handle deleted/inactive items gracefully and include variant pricing/availability flag in `src/apis/wish-list/services/get-wishlist.service.ts:9-22`.
+- [ ] `[BUG]` Add `{ timestamps: true }` to `wishListItemSchema` (`src/apis/wish-list/models/wish-list.model.ts:12-28`) and remove invalid `ref: "Variant"` on `L21`.
+
+#### Address (`src/apis/address/`)
+- [ ] `[BUG]` Fix inverted toggle logic in `src/apis/address/services/set-default-address.service.ts:17-19` so `{ isDefault: true }` on an already-default address stays `true` (idempotent).
+- [ ] `[BUG]` Wrap default-address switching (`updateMany` + `create`/`save`) and `MAX_ADDRESSES_PER_USER` check in a MongoDB transaction in `src/apis/address/services/create-address.service.ts:16-48` and `set-default-address.service.ts:21-29`.
+- [ ] `[BUG]` Include `city` (and case-insensitive normalization) in address uniqueness index and checks (`src/apis/address/model/address.model.ts:58`, `create-address.service.ts:22-30`, `update-address.service.ts:18-28`).
+- [ ] `[BUG]` Promote another address to default (if any exist) when deleting the default address in `src/apis/address/services/delete-address.service.ts:4-10`.
+- [ ] `[SEC-MED]` Add `.max(...)` length caps and phone format validation in `src/apis/address/validations/address.validation.ts:6-31`; add `validateParams` in `src/apis/address/router/address.router.ts:22-30`.
+
+### Done / Verify
+- [ ] `npx tsc --noEmit` exits `0`.
+- [ ] `GET /cart` returns proper `user` and `store` data (not `{}`).
+- [ ] Decreasing an inactive product's cart item succeeds.
+- [ ] `PATCH /addresses/:id/default` with `{ isDefault: true }` on the current default stays `true`.
+- [ ] Same street + landmark in two different cities are allowed.
+
+---
+
+## Batch 7 — Order, Delivery & Payment Hardening
+
+### Tasks
+- [ ] `[BUG]` Harden checkout (`src/apis/order/services/create-order.service.ts`):
+  - Wrap `order.save()` and `cart.items = []; cart.save()` (`L156-159`) inside a MongoDB transaction and guard against concurrent duplicate checkout (atomic cart claim/clear).
+  - Require `Store.isActive: true` when fetching stores (`L59-61`).
+  - Require `Number.isInteger(quantity)` in addition to `Number.isFinite` and `>= 1` (`L73-76`).
+- [ ] `[BUG]` Enable `optimisticConcurrency: true` on `OrderSchema` (`src/apis/order/models/order.model.ts:357-360`) and use atomic conditional updates (`findOneAndUpdate`) for concurrent-sensitive operations (rider assignment, store section updates, `accept-partial`, `cancel`, webhook).
+- [ ] `[BUG]` Add lifecycle state guards in `src/apis/order/services/update-order-store-status.service.ts:28-124`:
+  - Block store updates on `cancelled`, `delivered`, `out_for_delivery` orders.
+  - Guard against `ready -> rejected` after online payment is `paid` or rider is `assigned`/`collecting`.
+  - Enforce valid store section transitions.
+- [ ] `[BUG]` Fix `deriveOrderStatus` in `src/apis/order/services/recompute-order-status.service.ts:7-38`:
+  - Guard `delivery.status === "assigned"` and `"collecting"` so late rejection or `payment.failed` cannot regress `orderStatus` backward and vanish from `GET /delivery/orders`.
+  - Clarify/fix backwards naming (`pending` vs `waiting_store_acceptance` at `L36-37`).
+  - Remove dead export `recomputeOrderStatus` (`L51-58`).
+  - Fix `IMissingOrderItem.itemId` mismatch (`order.model.ts:75`, `accept-partial-order.service.ts:17` vs `MissingOrderItemSchema` `L238-254`).
+- [ ] `[BUG]` Fix full store rejection in `src/apis/order/services/accept-partial-order.service.ts:16-35`:
+  - If a store has `status === "rejected"` and no specific `missingItems`, remove **all** of that store's items (drops store section cleanly) instead of resetting it to `pending` with rejected items intact.
+  - Call `notifyOrderEvent` when partial acceptance leaves remaining stores ready (`waiting_payment` or `ready_for_delivery`).
+- [ ] `[BUG]` Fix `src/apis/order/services/cancel-order.service.ts:24-30`:
+  - Guard cancelling when `delivery.status === "assigned"` (either block or atomically unassign `riderId` and notify the rider).
+  - Do not fake `payment.status = "refunded"` in DB without a real refund flow (mark `refund_pending` until Batch 13 gateway refund executes).
+- [ ] `[SEC-CRITICAL]` Lock down `POST /payments/webhook` (`src/apis/order/router/payment.router.ts:8`, `payment-webhook.controller.ts:5-22`, `handle-payment-webhook.service.ts:10-36`, `src/app.ts:27`):
+  - Preserve raw request body on webhook route for constant-time HMAC signature verification.
+  - Require webhook event ID / idempotency tracking and paid amount/currency validation against `order.totals.grandTotal`.
+  - Add strict state-machine guards (block `payment.succeeded` on `cancelled`/`refunded` or before `waiting_payment`; block `payment.failed` on `paid`/`delivered`; require `payment.status === "paid"` before `payment.refunded`).
+  - **Stop returning raw `order` PII in HTTP 200** — return minimal `{ status: "ok" }`.
+- [ ] `[SEC-HIGH]` Replace deterministic `clientSecret` (`pi_secret_${order._id}`) in `src/apis/order/services/create-payment-intent.service.ts:37` with `crypto.randomBytes(32).toString("hex")` (until real gateway replaces stub in Batch 13).
+- [ ] `[SEC-MED]`/`[BUG]` Harden delivery flows:
+  - In `src/apis/order/services/delivery-actions.service.ts:7-29` & `assign-delivery.validation.ts:4`: require explicit `riderId` when caller is `ADMIN` and validate target user has `role: Role.FULFILLMENT, isActive: true, deletedAt: null`.
+  - Add admin reassign/unassign transition path (`src/apis/order/services/update-order-delivery-status.service.ts:16-22`).
+  - Mask customer PII (`name`, `phone`, exact `street`) in `GET /delivery/orders` (`src/apis/order/services/get-delivery-orders.service.ts:14-22`) for unassigned orders until rider is assigned.
+  - Mark COD orders `payment.status = "paid"` upon `delivered` (`update-order-delivery-status.service.ts:57-61`).
+  - Eliminate redundant double `Order.findById` reads in `collect`/`start`/`deliver` (`delivery-actions.service.ts:67-93`).
+- [ ] `[SEC-MED]`/`[BUG]` Order hygiene & consistency:
+  - Add 24-hex ObjectId validation via `validateParams` / Zod schemas (`get-user-order.service.ts:10`, `create-order.validation.ts:4`, `assign-delivery.validation.ts:4`, `payment-webhook.validation.ts:4`, routers).
+  - Return `mapOrderResponse` consistently from all mutation services instead of raw `order.toObject()` exposing `userId`/`__v`.
+  - Mount rate limiters on `/orders`, `/delivery`, and `/payments` (`src/app.ts:40-42`).
+  - Replace raw float math (`order.model.ts:371-372,395`, `create-order.service.ts:121`) with consistent rounding / integer minor-unit (piasters) helpers.
+  - Add lifecycle timestamps (`paidAt`, `assignedAt`, `collectedAt`, `deliveredAt`, `cancelledAt`) and optional `statusHistory[]` on `Order`.
+
+### Done / Verify
+- [ ] `npx tsc --noEmit` exits `0`.
+- [ ] Unsigned `POST /payments/webhook` is rejected (`401`/`403`) and returns no order PII.
+- [ ] Store cannot mutate `delivered`/`cancelled` orders.
+- [ ] Concurrent checkout / dual rider assign / concurrent store updates do not silently lose updates.
+- [ ] Full single-store rejection drops cleanly on `accept-partial`.
+- [ ] Admin `assign` rejects non-`FULFILLMENT` users.
+
+---
+
+## Batch 8 — Database Indexes & List Pagination
+
+### Tasks
+- [ ] `[INDEX]` `src/apis/store/models/store.model.ts` (currently 0 indexes): add `{ ownerId: 1, deletedAt: 1 }`, `{ categoryId: 1, isActive: 1, deletedAt: 1 }`, `{ isActive: 1, deletedAt: 1, name: 1 }`, and partial unique `{ name: 1 }` (`partialFilterExpression: { deletedAt: null }`).
+- [ ] `[INDEX]` `src/apis/category/models/category.model.ts` (currently 0 indexes): add unique `{ slug: 1 }`, unique case-insensitive `{ name: 1 }`, and `{ parentId: 1 }`.
+- [ ] `[INDEX]` `src/apis/wish-list/models/wish-list.model.ts` (currently 0 indexes): add unique `{ userId: 1 }` and `{ "items.storeId": 1 }`.
+- [ ] `[INDEX]` `src/apis/cart/models/cart.model.ts:56`: make `{ userId: 1 }` **`unique: true`** (prevent duplicate carts per user) and add `{ "items.storeId": 1 }`.
+- [ ] `[INDEX]` `src/apis/products-and-variants/model/products-and-variants.model.ts:109-118`: add `{ storeId: 1, isActive: 1, createdAt: -1 }`, `{ isActive: 1, createdAt: -1 }`, `{ "variants._id": 1, isActive: 1 }`, and text index on `name`/`description`.
+- [ ] `[INDEX]` `src/apis/order/models/order.model.ts:398-401`: add `{ orderStatus: 1, "delivery.status": 1, createdAt: -1 }` and `{ "delivery.riderId": 1, orderStatus: 1, createdAt: -1 }`.
+- [ ] `[INDEX]` `src/apis/auth/models/verify-tokens.model.ts`: add TTL index on `expiresAt` (`expireAfterSeconds: 0`).
+- [ ] `[PERF]` Add bounded pagination (`page`/`limit`, max `100`) to `GET /orders` (`get-user-orders.service.ts:6-8`), `GET /delivery/orders` (`get-delivery-orders.service.ts:21`), `GET /store`, `GET /store/admin` (`get-all-stores.service.ts:12,38`), `GET /categories` (`category.service.ts:16`), and `GET /store/:storeId/manage/orders` (`get-my-orders.service.ts:19`).
+
+### Done / Verify
+- [ ] `npx tsc --noEmit` exits `0`.
+- [ ] All index definitions compile cleanly and match query shapes (`explain()` verified on local DB when running).
+- [ ] Every list endpoint caps `limit` and returns pagination metadata (`page`, `limit`, `total`, `totalPages`).
+
+---
+
+# PART 2: Unimplemented Features & Business Core (Batches 9–15)
+
+> **Before starting Part 2**, confirm the **Open Product Decisions** in [04-resume-roadmap.md](04-resume-roadmap.md) (single vs multi-mall, commission model, fund release trigger, COD cash policy, partial-refund timing, payment gateway choice, email verification gate, delivery fee formula).
+
+---
+
+## Batch 9 — Inventory / Stock Management & `salesCount` Updates
+
+### Tasks
+- [ ] `[FEATURE]` Add `stock` (non-negative integer), optional `trackInventory` boolean, and optional `reservedStock` to `variantSchema` in `src/apis/products-and-variants/model/products-and-variants.model.ts:17-50` and store product validations/services.
+- [ ] `[FEATURE]` Validate available stock on cart add/update (soft check) and **atomically decrement** via conditional `findOneAndUpdate` (`stock: { $gte: qty }`) inside the `createOrder` MongoDB transaction.
+- [ ] `[FEATURE]` Restore stock atomically on order cancellation (`cancelOrder`) and on rejected/removed items (`acceptPartialOrder` / full store rejection).
+- [ ] `[FEATURE]` Increment `Product.salesCount` (`products-and-variants.model.ts:102`) on order completion (and keep it in sync with the indexed `best-selling` sort from Batch 5).
+
+### Done / Verify
+- [ ] Concurrent orders for the last item in stock result in exactly 1 success and 1 `409 Out of stock`.
+- [ ] Cancelling or rejecting items accurately restores `variant.stock`.
+- [ ] `Product.salesCount` increments on completed orders.
+
+---
+
+## Batch 10 — Mall Identity (`store.floor`) & Delivery Fee Engine
+
+### Tasks
+- [ ] `[FEATURE]` Add `floor` field to `Store` model (`src/apis/store/models/store.model.ts`), validations, mappers, and filters (per `drawio/e-mall.drawio`); add `Mall` collection + `store.mallId` only if multi-mall is confirmed.
+- [ ] `[FEATURE]` Replace hardcoded `deliveryFee: 0` (`src/apis/order/services/create-order.service.ts:150`, `order.model.ts:297-302`) with a server-side Delivery Fee calculation service (configurable flat fee, city/zone table, and/or multi-store pickup surcharge).
+- [ ] `[FEATURE]` Expose estimated delivery fee breakdown endpoint (e.g., `GET /orders/quote?addressId=...`) so customers see exact `itemsTotal`, `deliveryFee`, and `grandTotal` before placing the order.
+
+### Done / Verify
+- [ ] Stores support `floor` in create/update/list/filter responses.
+- [ ] `POST /orders` computes non-zero authoritative `deliveryFee` matching the configured rule and snapshots it on `Order`.
+
+---
+
+## Batch 11 — Financial Core: Main/Escrow Wallet, Store Wallets, Ledger & Commissions
+
+### Tasks
+- [ ] `[FEATURE]` Design & create **Main / Platform Escrow Wallet** (tracks held online customer funds, platform commission revenue, and delivery fee revenue).
+- [ ] `[FEATURE]` Design & create **Store Wallets** (1 per `storeId`): tracks `pendingBalance` (held until delivery/return window) and `availableBalance` (eligible for withdrawal), stored in integer minor units (piasters/cents).
+- [ ] `[FEATURE]` Design & create immutable **Double-Entry Ledger (`WalletTransaction`)**: records `walletId`, `counterpartyWalletId`, `orderId`, `paymentId`, `idempotencyKey` (unique), `type` (`payment_hold`, `store_credit_pending`, `commission_deduct`, `delivery_fee_credit`, `release_to_available`, `refund_debit`, `payout_hold`, `payout_completed`, `cod_liability`, `cod_settlement`), `amount`, `balanceBefore`, `balanceAfter`, `actorId`, `createdAt`.
+- [ ] `[FEATURE]` Add **Commission Rules**: global default `commissionRate` + optional per-store/per-category override; snapshot `commissionRate`, `commissionAmount`, and `netStoreAmount` on each store slice when payment/settlement executes.
+- [ ] `[FEATURE]` Create **`paymentSplits`** records (from `drawio/e-mall.drawio`) linking `Payment` -> each `storeId` with gross amount, commission amount, net payout amount, and status.
+- [ ] `[FEATURE]` Wire atomic wallet/ledger transaction hooks on:
+  - Verified online payment succeeded -> credit Main Escrow Wallet + allocate pending split per store (minus commission) + delivery fee to Platform Wallet.
+  - Order delivered (or after return window job) -> move store `pendingBalance` -> `availableBalance`.
+  - Refund/partial adjustment -> reverse ledger entries atomically (never delete/mutate old entries).
+
+### Done / Verify
+- [ ] Double-entry invariant holds after every flow: sum of debits === sum of credits.
+- [ ] Replaying the same payment/delivery event with the same `idempotencyKey` does not double-credit wallets.
+
+---
+
+## Batch 12 — Store Payout Methods, Accounting Workflow (`Role.ACCOUNTING`) & COD Settlement
+
+### Tasks
+- [ ] `[FEATURE]` Create **`PayoutMethod`** model & CRUD endpoints under `/store/:storeId/manage/payout-methods` (per `drawio/e-mall.drawio`): `type` (`BANK` | `VODAFONE` | `ETISALAT` | `ORANGE`), `accountName`, `accountReference` (validated & masked in list responses), `isActive`, `isDefault`.
+- [ ] `[FEATURE]` Create **`PayoutRequest`** model & workflow:
+  - Store owner requests withdrawal from `availableBalance` (moves amount into `locked`/`payout_hold` via ledger atomically).
+  - `Role.ACCOUNTING` (finally wired!) lists pending requests, approves/rejects (with reason, returning funds to `availableBalance` on reject), and marks paid with bank/wallet transfer reference.
+- [ ] `[FEATURE]` Build **COD Rider Cash Settlement** module for `Role.ACCOUNTING`:
+  - Delivering a COD order records cash-in-hand liability on the `fulfillment` rider's cash account (with optional max cash-in-hand cap blocking new COD assignments).
+  - Accounting settles collected cash -> clears rider liability -> credits store wallets (minus commission) and platform delivery fee wallet atomically.
+- [ ] `[FEATURE]` Build **Accounting Dashboard / Reconciliation Reports** (`/accounting/*`, restricted to `Role.ACCOUNTING` & `Role.ADMIN`): platform escrow balance, pending/available store liabilities, commission revenue, unsettled rider COD cash, ledger export.
+
+### Done / Verify
+- [ ] Store owner cannot withdraw more than `availableBalance` or access another store's payout methods.
+- [ ] Only `Role.ACCOUNTING` / `Role.ADMIN` can approve payouts and settle rider COD cash.
+- [ ] Rejected payout restores `availableBalance` cleanly via reversing ledger entry.
+
+---
+
+## Batch 13 — Real Payment Gateway Integration (Kashier / Paymob), `Payment` Collection & Delivery Proof
+
+### Tasks
+- [ ] `[FEATURE]` Create standalone **`Payment`** collection (per `drawio/e-mall.drawio`): `orderId`, `userId`, `method` (`cod` | `kashir` / `paymob`), `provider`, `providerOrderId`, `transactionId`, `phoneNumber?`, `amount` (minor units), `currency`, `status`, `webhookEventIds[]`, `rawResponseMeta`, `timestamps`.
+- [ ] `[FEATURE]` Integrate selected Egyptian payment gateway SDK/REST API (**Kashier** as in `drawio/e-mall.drawio`, or **Paymob**):
+  - Replace stub `create-payment-intent.service.ts` with real gateway session creation.
+  - Implement real HMAC webhook verification (raw body), idempotent event processing, exact amount/currency validation, and real gateway refund / partial-refund API calls.
+  - Connect webhook success directly to Batch 11 Escrow/Ledger split service.
+- [ ] `[FEATURE]` Add **Delivery Confirmation Proof** (OTP/PIN sent to customer and verified by rider on `PATCH /delivery/orders/:orderId/deliver`, plus optional photo proof / COD cash received checkbox).
+
+### Done / Verify
+- [ ] Sandbox payment succeeds end-to-end (checkout -> stores ready -> payment session -> signed webhook -> wallet splits created).
+- [ ] Sandbox refund updates gateway, `Payment`, `Order`, and reversing ledger entries atomically.
+- [ ] Rider cannot mark an order `delivered` without valid confirmation proof.
+
+---
+
+## Batch 14 — Automated Integration Test Suite & OpenAPI / Swagger Regeneration
+
+### Tasks
+- [ ] `[FEATURE]` Set up automated test runner (Vitest or Jest + Supertest + `mongodb-memory-server` replica set for transaction testing) and wire `npm test` in `package.json`.
+- [ ] `[FEATURE]` Write integration tests covering critical flows:
+  - Auth (register transaction, login, cross-user OTP rejection, refresh rotation + reuse detection, reset revokes sessions, change-password returns usable tokens, deactivated user rejection).
+  - Store/Catalog/Cart (admin access, owner isolation, `isActive` guard, soft delete cascade, category usage protection, cart pricing with sales).
+  - Multi-store Orders (checkout transaction, duplicate checkout race, partial rejection, full single-store rejection, `accept-partial`, cancel guards, concurrent store updates, dual rider assign).
+  - Payments & Wallets (HMAC webhook rejection, replay idempotency, double-entry ledger balance invariant, commission math, payout approve/reject, COD settlement).
+- [ ] `[HYGIENE]` Regenerate clean OpenAPI 3.1 / Swagger specification covering **all** mounted routers with proper `{param}` templates and `components.schemas` (delete drifted Postman export artifacts).
+
+### Done / Verify
+- [ ] `npm test` passes consistently in CI / locally.
+- [ ] Generated OpenAPI spec matches every live Express route with zero hardcoded IDs or PII.
+
+---
+
+## Batch 15 — Deferred `drawio/e-mall.drawio` Product Features & External Notification Channels
+
+### Tasks
+- [ ] `[FEATURE]` **`Rating` module**: store and product ratings/reviews (verified buyers only, average rating aggregation on store/product).
+- [ ] `[FEATURE]` **`Report` module**: customer/user moderation reports on stores and products + admin review queue.
+- [ ] `[FEATURE]` **Guest sessions**: `LoginSession.isGuest`/`sessionToken`, `Cart.sessionId`, `WishList.sessionId`, and merge-cart-on-login flow.
+- [ ] `[FEATURE]` **Phone verification**: OTP flow to verify `user.isPhoneVerified` (SMS/WhatsApp provider).
+- [ ] `[FEATURE]` **Multi-category products (`ProductCategory`)**: allow products to belong to multiple categories (migrate single `categoryId` to `categoryIds[]` or join collection).
+- [ ] `[FEATURE]` **`VerifyTokens.resendCount`**: track resend count & cooldowns on verification/reset OTPs.
+- [ ] `[FEATURE]` **External notification channels**: plug Web Push and Email delivery into the centralized `src/apis/notifications/` service (async queue/retry so HTTP responses stay fast).
+
+### Done / Verify
+- [ ] Each deferred feature ships with Zod validation, ownership checks, indexes, tests, and OpenAPI updates.
+
+---
+
+## Batch 15B — Store Owner Order Workspace (Operational Tabs, Counts, Handover & Safe Signals)
+
+> **Design Note (from critical review on 2026-12-29):**  
+> The user requested store-side order management buckets (*initially phrased as "غير منفذ وجاري وغير منفذ" — corrected to distinct operational states*) so store owners feel like they have an independent workspace.  
+> **Critique accepted into spec:**
+> - **Do NOT lump `pending` + `rejected` + `cancelled` into one "unfulfilled" bucket** — store owners would risk preparing cancelled orders.
+> - **Do NOT over-isolate the store from reality**: hiding `orderStatus === "cancelled"` and rider pickup state breaks operations. Keep isolating Store B's items, customer PII, and global payment totals, **but** expose safe store-relevant lifecycle signals (`isCancelled`, `isWaitingCustomerDecision`, `pickupState`).
+> - **Store completion != customer delivery**: a store's operational responsibility ends when the mall rider collects/picks up the store's bag (with a clear distinction between `ready` on counter vs `picked_up` vs `delivered`).
+
+### Tasks
+- [ ] `[FEATURE]` Add store-scoped operational status filtering on `GET /store/:storeId/manage/orders?view=...` (with pagination from Batch 8) covering **distinct operational views** (never collapsing `pending`, `rejected`, and `cancelled` together):
+  - `new` (`store.status === "pending"` and global order not cancelled) — requires immediate action.
+  - `in_progress` (`store.status === "preparing"` and global order not cancelled) — actively being prepared.
+  - `ready_for_pickup` (`store.status === "ready"` and rider has not collected this store yet, order not cancelled) — waiting on counter for pickup.
+  - `completed` (store bag handed over / collected by rider, or global order `delivered`) — operationally finished for the store (ties into Batch 11/12 wallet ledger).
+  - `waiting_customer` (`store.status === "rejected"` / missing items reported, order not cancelled) — paused waiting for customer decision.
+  - `cancelled` (global `orderStatus === "cancelled"`) — dead order, clear alert: **do NOT prepare**! *(UI may group `waiting_customer` + `cancelled` under an `issues` filter if desired, while keeping their statuses distinct in API & payload.)*
+- [ ] `[FEATURE]` Add `GET /store/:storeId/manage/orders/counts` (or include `counts` summary in list response) returning live badge counts per view using a single `$facet` aggregation scoped to `stores.storeId`.
+- [ ] `[FEATURE]` Add explicit per-store handover tracking on `Order.stores[]` (e.g., `handedOverAt?`, `handedOverByRiderId?` or `storeFulfillmentStatus: "waiting_rider" | "picked_up" | "delivered"`) updated when the mall rider collects that store's bag — so `ready` and `completed` are never conflated.
+- [ ] `[FEATURE]` Update `mapStoreOrderResponse` (`src/utils/response-mappers.ts:204-262`) to keep stripping Store B items, customer PII, and global totals **while exposing safe store-level operational flags**: `storeViewStatus` (`new` | `in_progress` | `ready_for_pickup` | `completed` | `waiting_customer` | `cancelled`), `isCancelled`, `cancellationReason?`, `pickupState` (`none` | `rider_assigned` | `picked_up` | `delivered`), and `handedOverAt`.
+- [ ] `[FEATURE]` Enforce server-side rule blocking a store from updating `pending`/`preparing`/`ready` once global order is `cancelled` or after handover (`picked_up`), matching Batch 7 state guards.
+- [ ] `[HYGIENE]` **Architecture decision**: Keep embedded `stores[]` inside `Order` (do **not** split into a separate `StoreOrder` collection yet) unless stores later ship independently outside the mall rider flow or document contention exceeds `optimisticConcurrency`.
+
+### Done / Verify
+- [ ] Store owner sees separate tabs & badge counts for `new`, `in_progress`, `ready_for_pickup`, `completed`, and `issues`/`cancelled`.
+- [ ] A cancelled order NEVER appears in `new`/`in_progress` and immediately alerts the store owner to stop preparing.
+- [ ] A `ready` order waiting for a rider is clearly separated from an order already picked up/delivered.
+- [ ] Store A still cannot see Store B's items, buyer PII, payment method/status, or global totals.
+
+---
+
+# PART 3: Speed & Performance Optimization (Batches 16–19)
+
+> **Note:** Urgent P0/P1 performance fixes in existing code are already handled earlier in **Part 1** — specifically: `GET /products?sort=best-selling` O(Products × Orders) `$lookup` (**Batch 5**), `$unwind`-before-`$match` in `store-stats.service.ts` (**Batch 5**), wasted `attachCartPricing` calls in cart mutations (**Batch 6**), double `Order.findById` in delivery actions (**Batch 7**), and core MongoDB indexes + list pagination (**Batch 8**). **Part 3** builds production-grade speed, caching, async processing, and scalability on top.
+
+---
+
+## Batch 16 — Query Efficiency, Lean Reads, Projections & MongoDB Pool Tuning
+
+### Tasks
+- [ ] `[PERF]` Convert read-only Mongoose queries across `store`, `products-and-variants`, `category`, `cart`, `wish-list`, `address`, `order`, and `notifications` to `.lean()` with explicit `.select(...)` projections to skip Mongoose document hydration overhead and reduce payload size.
+- [ ] `[PERF]` Parallelize remaining sequential independent DB queries (e.g., `Category.findById` + `Store.find` in `src/apis/store/services/get-stores-by-category.service.ts:16,48`, and `countDocuments()` + `find()` pagination queries using `Promise.all` or `$facet`).
+- [ ] `[PERF]` Introduce cursor-based (keyset) pagination option (`createdAt` + `_id`) on high-volume feeds (`GET /orders`, `GET /notifications`, `GET /products`) to eliminate deep `skip()` scan degradation.
+- [ ] `[PERF]` Tune MongoDB connection options in `src/db-connect.ts`: configure `maxPoolSize`, `minPoolSize`, `serverSelectionTimeoutMS`, `socketTimeoutMS`, and disable `autoIndex` in production (use an explicit index-sync script).
+- [ ] `[PERF]` Run `explain("executionStats")` audit across hot queries (`GET /products`, `GET /store/:storeId/products`, `GET /cart`, `GET /delivery/orders`, `GET /store/:storeId/manage/dashboard`, `GET /notifications`) and verify `IXSCAN` (zero `COLLSCAN`).
+
+### Done / Verify
+- [ ] `npx tsc --noEmit` exits `0`.
+- [ ] `explain("executionStats")` confirms `IXSCAN` and low `totalDocsExamined / nReturned` ratio on all hot queries.
+
+---
+
+## Batch 17 — Caching Layer (Redis / TTL), Auth Lookup Cache & HTTP Cache Headers
+
+### Tasks
+- [ ] `[PERF]` Introduce a `CacheService` (Redis-backed with graceful fallback/bypass when Redis is unavailable) with explicit key namespacing and write-through/delete invalidation helpers.
+- [ ] `[PERF]` Cache read-heavy, low-write mall data:
+  - `GET /categories` and category tree (invalidate on admin category create/update/delete/replace).
+  - `GET /store`, `GET /store/category/:categoryId`, and `GET /store/:storeId` (invalidate on store create/update/status toggle/delete).
+  - Hot `GET /products` / `GET /products/:slug` catalog responses and `GET /store/:storeId/manage/dashboard` stats with short TTL (60–120s) + mutation invalidation.
+- [ ] `[PERF]` Cache authenticated user status lookup in `src/middlewares/authentication.ts:24` (currently runs `User.findById(userId)` on **every single authenticated request**) using a short TTL (30–60s) with instant cache eviction on password change/reset, role change, deactivation, soft-delete, or logout-all.
+- [ ] `[PERF]` Add HTTP caching headers (`ETag`, `Cache-Control` with `public, max-age=..., stale-while-revalidate=...`) on public catalog, store, and category `GET` routes.
+
+### Done / Verify
+- [ ] Cache hit/miss metrics verify >80% hit rate on repeated catalog/category reads and instant invalidation on admin/owner updates.
+- [ ] Deactivated users are immediately rejected after cache eviction.
+
+---
+
+## Batch 18 — Async Job Queue, Non-Blocking I/O & Socket.IO Scaling
+
+### Tasks
+- [ ] `[PERF]` Introduce a background job queue (e.g., BullMQ + Redis) with retry/backoff & dead-letter handling to move slow I/O off the HTTP request path:
+  - Offload SMTP emails (`src/apis/auth/services/email.service.ts`) for registration verification, forgot-password, and future order emails; enable Nodemailer connection pooling (`pool: true`) + explicit SMTP timeouts.
+  - Offload non-critical notification side-effects (multi-store bulk notifications, Web Push, email notifications) from `create-order.service.ts:162`, `cancel-order.service.ts:36`, and `update-order-store-status.service.ts:120,123`.
+  - Schedule background workers for wallet pending-to-available balance releases, abandoned/expired order timeouts, and periodic reconciliation checks.
+- [ ] `[PERF]` Cache email HTML templates in memory after first load instead of running `await fs.readFile(...)` on disk on every email send (`src/apis/auth/services/email-forgot-password.service.ts:9-12`, `src/apis/auth/services/email-send-code-verifcation.service.ts:19-22`).
+- [ ] `[PERF]` Prepare `src/socket/socket.server.ts` for horizontal scaling: add `@socket.io/redis-adapter`, tune `pingInterval`/`pingTimeout`/`maxHttpBufferSize`, and avoid redundant room/socket work.
+
+### Done / Verify
+- [ ] Auth & order HTTP endpoints no longer block on SMTP latency.
+- [ ] Email templates are read from disk once per process.
+- [ ] Socket.IO events fan out across multiple server instances.
+
+---
+
+## Batch 19 — HTTP Compression, Graceful Shutdown, Observability & Load Benchmarks
+
+### Tasks
+- [ ] `[PERF]` Add HTTP response compression (`compression` middleware with >1KB threshold) for JSON API responses in `src/app.ts`.
+- [ ] `[PERF]` Configure Node HTTP server tuning (`server.keepAliveTimeout`, `server.headersTimeout`) and graceful shutdown (`SIGTERM`/`SIGINT` draining HTTP server, Socket.IO, queue workers, and MongoDB cleanly).
+- [ ] `[PERF]` Add low-overhead structured logging (`pino` + `pino-http`) with per-request `responseTime`, Mongoose slow-query hook (warn on queries >100ms), and `/health` + `/ready` probes.
+- [ ] `[PERF]` Add a repeatable load-testing script (`k6` or `autocannon`) covering hot endpoints (`GET /products`, `GET /cart`, `POST /orders`, `PATCH /store/:storeId/manage/orders/:orderId`) and record p50/p95/p99 latency + RPS baselines before/after Part 3.
+
+### Done / Verify
+- [ ] Load test runs cleanly with documented p50/p95/p99 latency & zero 5xx errors.
+- [ ] Slow-query logger flags synthetic slow queries.
+- [ ] Graceful shutdown drains connections and exits cleanly with code `0`.

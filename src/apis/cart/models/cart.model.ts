@@ -1,6 +1,6 @@
 import mongoose, { ObjectId } from "mongoose";
 
-interface ICarTItems {
+interface ICartItem {
   productId: ObjectId;
   variantId: ObjectId;
   quantity: number;
@@ -10,12 +10,12 @@ interface ICarTItems {
 export interface ICart {
   _id: string;
   userId: ObjectId;
-  items: ICarTItems[];
+  items: ICartItem[];
   createdAt: Date;
   updatedAt: Date;
 }
 
-const CartItemSchema = new mongoose.Schema<ICarTItems>(
+const CartItemSchema = new mongoose.Schema<ICartItem>(
   {
     productId: {
       type: mongoose.Schema.Types.ObjectId,

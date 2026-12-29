@@ -1,6 +1,6 @@
 import mongoose, { ObjectId, Query } from "mongoose";
 
-interface ISore {
+interface IStore {
   _id: ObjectId;
   name: string;
   logo: string;
@@ -15,7 +15,7 @@ interface ISore {
   deletedAt: Date;
 }
 
-const StoreSchema = new mongoose.Schema<ISore>(
+const StoreSchema = new mongoose.Schema<IStore>(
   {
     name: {
       type: String,
@@ -60,7 +60,7 @@ const StoreSchema = new mongoose.Schema<ISore>(
   },
 );
 
-StoreSchema.pre(/^find/, async function (this: Query<ISore, ISore[]>) {
+StoreSchema.pre(/^find/, async function (this: Query<IStore, IStore[]>) {
   this.where({ deletedAt: null });
 });
 
