@@ -9,13 +9,14 @@ export default function swaggerDocs(app: Express): void {
     return;
   }
 
-  const swaggerDocument = JSON.parse(
-    readFileSync(path.resolve(__dirname, "../../swagger/output.json"), "utf-8"),
-  );
+  const specPath = path.resolve(__dirname, "../../swagger/e-mall.openapi.json");
+  const swaggerDocument = JSON.parse(readFileSync(specPath, "utf-8"));
 
   app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
-  console.log(
-    `Swagger docs available at http://localhost:${environment.PORT}/api-docs`,
-  );
+  if (environment.NODE_ENV !== "test") {
+    console.log(
+      `Swagger docs available at http://localhost:${environment.PORT}/api-docs`,
+    );
+  }
 }

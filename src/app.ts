@@ -41,21 +41,56 @@ app.use(
 );
 app.use(cookieParser());
 app.use(xss);
-app.use("/auth", authRouter);
-app.use("/user", userRouter);
-app.use("/categories", categoryRouter);
-app.use("/store", storeRouter);
-app.use("/cart", cartRouter);
-app.use("/wishlist", wishRouter);
-app.use("/products", productRouter);
-app.use("/addresses", addressRouter);
-app.use("/orders", createAuthLimiter(60), orderRouter);
-app.use("/delivery", createAuthLimiter(120), deliveryRouter);
-// High ceiling for payment webhooks from gateway static IPs (signature verification is the primary gate).
-app.use("/payments", createAuthLimiter(300), paymentRouter);
-app.use("/wallets", createAuthLimiter(120), walletRouter);
-app.use("/accounting", createAuthLimiter(120), accountingRouter);
-app.use("/notifications", notificationRouter);
+export const API_ROUTERS = [
+  { prefix: "/auth", tag: "Auth", router: authRouter },
+  { prefix: "/user", tag: "User", router: userRouter },
+  { prefix: "/categories", tag: "Categories", router: categoryRouter },
+  { prefix: "/store", tag: "Store", router: storeRouter },
+  { prefix: "/cart", tag: "Cart", router: cartRouter },
+  { prefix: "/wishlist", tag: "Wishlist", router: wishRouter },
+  { prefix: "/products", tag: "Products", router: productRouter },
+  { prefix: "/addresses", tag: "Addresses", router: addressRouter },
+  {
+    prefix: "/orders",
+    tag: "Orders",
+    limiterMax: 60,
+    router: orderRouter,
+  },
+  {
+    prefix: "/delivery",
+    tag: "Delivery",
+    limiterMax: 120,
+    router: deliveryRouter,
+  },
+  // High ceiling for payment webhooks from gateway static IPs (signature verification is the primary gate).
+  {
+    prefix: "/payments",
+    tag: "Payments",
+    limiterMax: 300,
+    router: paymentRouter,
+  },
+  {
+    prefix: "/wallets",
+    tag: "Wallets",
+    limiterMax: 120,
+    router: walletRouter,
+  },
+  {
+    prefix: "/accounting",
+    tag: "Accounting",
+    limiterMax: 120,
+    router: accountingRouter,
+  },
+  { prefix: "/notifications", tag: "Notifications", router: notificationRouter },
+] as const;
+
+for (const entry of API_ROUTERS) {
+  if ("limiterMax" in entry && entry.limiterMax) {
+    app.use(entry.prefix, createAuthLimiter(entry.limiterMax), entry.router);
+  } else {
+    app.use(entry.prefix, entry.router);
+  }
+}
 if (environment.NODE_ENV !== "production") {
   swaggerDocs(app);
 }
@@ -67,14 +102,18 @@ app.use(globalErrorHandler);
 const server = createServer(app);
 initSocketServer(server);
 
-async function startServer(): Promise<void> {
+export async function startServer(): Promise<void> {
   await connectDB();
   server.listen(environment.PORT, () => {
     console.log(`Server running on port ${environment.PORT}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error("Failed to start server:", err);
-  process.exit(1);
-});
+export { app, server };
+
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error("Failed to start server:", err);
+    process.exit(1);
+  });
+}

@@ -1,6 +1,15 @@
 import nodemailer from "nodemailer";
 import environment from "../../../config/environment";
 
+export interface SentEmailRecord {
+  to: string;
+  subject: string;
+  html?: string;
+  text?: string;
+}
+
+export const sentEmailsInTest: SentEmailRecord[] = [];
+
 const transporter = nodemailer.createTransport({
   service: environment.EMAIL_HOST,
   auth: {
@@ -14,12 +23,12 @@ export async function sendEmail({
   subject,
   html,
   text,
-}: {
-  to: string;
-  subject: string;
-  html?: string;
-  text?: string;
-}) {
+}: SentEmailRecord) {
+  if (environment.NODE_ENV === "test") {
+    sentEmailsInTest.push({ to, subject, html, text });
+    return;
+  }
+
   await transporter.sendMail({
     from: environment.EMAIL_USER,
     to,

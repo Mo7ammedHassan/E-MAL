@@ -1,4 +1,5 @@
 import rateLimit from "express-rate-limit";
+import environment from "../config/environment";
 
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
@@ -12,6 +13,7 @@ export const createAuthLimiter = (
     max,
     standardHeaders: true,
     legacyHeaders: false,
+    skip: () => environment.NODE_ENV === "test",
     message: {
       status: "fail",
       message,

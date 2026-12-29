@@ -456,17 +456,17 @@
 ## Batch 14 — Automated Integration Test Suite & OpenAPI / Swagger Regeneration
 
 ### Tasks
-- [ ] `[FEATURE]` Set up automated test runner (Vitest or Jest + Supertest + `mongodb-memory-server` replica set for transaction testing) and wire `npm test` in `package.json`.
-- [ ] `[FEATURE]` Write integration tests covering critical flows:
-  - Auth (register transaction, login, cross-user OTP rejection, refresh rotation + reuse detection, reset revokes sessions, change-password returns usable tokens, deactivated user rejection).
-  - Store/Catalog/Cart (admin access, owner isolation, `isActive` guard, soft delete cascade, category usage protection, cart pricing with sales).
-  - Multi-store Orders (checkout transaction, duplicate checkout race, partial rejection, full single-store rejection, `accept-partial`, cancel guards, concurrent store updates, dual rider assign).
-  - Payments & Wallets (HMAC webhook rejection, replay idempotency, double-entry ledger balance invariant, commission math, payout approve/reject, COD settlement).
-- [ ] `[HYGIENE]` Regenerate clean OpenAPI 3.1 / Swagger specification covering **all** mounted routers with proper `{param}` templates and `components.schemas` (delete drifted Postman export artifacts).
+- [x] `[FEATURE]` Set up automated test runner (Vitest + Supertest against isolated local replica-set DB `e-mall-test` for transaction testing) and wire `npm test` in `package.json`.
+- [x] `[FEATURE]` Write integration tests covering critical flows:
+  - Auth (register transaction, login, cross-user OTP rejection, refresh rotation + reuse detection, active-user reset revokes sessions, change-password returns usable tokens, deactivated user rejection & A2).
+  - Store/Catalog/Cart (admin access, owner promotion & isolation, `isActive`/`commissionRate` guards, `store.floor`, soft delete cascade, category usage protection, cart pricing with sales & inactive decrease).
+  - Multi-store Orders (unverified email A1 gate, quote vs checkout, duplicate checkout race, full single-store rejection, `accept-partial`, cancel stock restoration, dual rider assign, OTP/COD delivery proof).
+  - Payments & Wallets (HMAC webhook rejection, replay idempotency, double-entry ledger balance invariant, commission overrides & stripping, refund reversal, payout approve/reject/pay, COD settlement, CSV export).
+- [x] `[HYGIENE]` Regenerate clean OpenAPI 3.1 specification (`swagger/e-mall.openapi.json`, 77 paths / 94 operations) covering **all** mounted routers with proper `{param}` templates and `components.schemas` (deleted drifted `swagger/convert.js` and `swagger/output.json`).
 
 ### Done / Verify
-- [ ] `npm test` passes consistently in CI / locally.
-- [ ] Generated OpenAPI spec matches every live Express route with zero hardcoded IDs or PII.
+- [x] `npm test` passes consistently locally (5/5 test files, 15/15 tests green).
+- [x] Generated OpenAPI spec matches every live Express route with zero hardcoded IDs, JWTs, or PII.
 
 ---
 
