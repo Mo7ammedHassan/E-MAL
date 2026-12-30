@@ -23,6 +23,15 @@ interface CachedSocketUser {
 let io: IOServer | null = null;
 let pubClient: Redis | null = null;
 let subClient: Redis | null = null;
+let lastAdapterWarnAt = 0;
+
+const warnAdapterThrottled = (err: unknown, message: string) => {
+  const now = Date.now();
+  if (now - lastAdapterWarnAt < 30_000) return;
+  lastAdapterWarnAt = now;
+  const text = err instanceof Error ? err.message : String(err);
+  logger.warn({ err: text }, message);
+};
 
 export function initSocketServer(server: HttpServer) {
   io = new IOServer(server, {
@@ -41,12 +50,7 @@ export function initSocketServer(server: HttpServer) {
     });
     const sub = pub.duplicate();
     const onAdapterErr = (err: Error) => {
-      if (environment.NODE_ENV !== "production") {
-        logger.warn(
-          { err: err?.message || String(err) },
-          "[Socket.IO] Redis adapter error",
-        );
-      }
+      warnAdapterThrottled(err, "[Socket.IO] Redis adapter error");
     };
     pub.on("error", onAdapterErr);
     sub.on("error", onAdapterErr);
@@ -65,12 +69,10 @@ export function initSocketServer(server: HttpServer) {
       .catch((err) => {
         pub.disconnect();
         sub.disconnect();
-        if (environment.NODE_ENV !== "production") {
-          logger.warn(
-            { err: err?.message || String(err) },
-            "[Socket.IO] Redis adapter unavailable, using single-instance adapter",
-          );
-        }
+        warnAdapterThrottled(
+          err,
+          "[Socket.IO] Redis adapter unavailable, using single-instance adapter",
+        );
       });
   }
 
@@ -132,6 +134,11 @@ export function initSocketServer(server: HttpServer) {
       }
 
       socket.data.userId = userKey;
+      socket.data.tokenVersion = decoded.tokenVersion ?? 0;
+      socket.data.tokenExp =
+        typeof decoded.exp === "number" && Number.isFinite(decoded.exp)
+          ? decoded.exp
+          : undefined;
       next();
     } catch {
       next(new Error("Unauthorized socket connection"));
@@ -143,9 +150,61 @@ export function initSocketServer(server: HttpServer) {
     if (userId && !socket.rooms.has(userId)) {
       socket.join(userId);
     }
+
+    // Re-check auth state after joining room to close the handshake-vs-revocation race window.
+    if (userId) {
+      const handshakeTokenVersion = socket.data.tokenVersion as number | undefined;
+      void (async () => {
+        try {
+          const freshUser = await User.findById(userId)
+            .select("isActive deletedAt tokenVersion")
+            .lean();
+          if (
+            !freshUser ||
+            freshUser.isActive !== true ||
+            freshUser.deletedAt !== null ||
+            (handshakeTokenVersion ?? -1) !== (freshUser.tokenVersion ?? 0)
+          ) {
+            socket.disconnect(true);
+          }
+        } catch {
+          // Keep existing connection if transient DB read fails.
+        }
+      })();
+    }
+
+    const tokenExp = socket.data.tokenExp as number | undefined;
+    if (typeof tokenExp === "number" && Number.isFinite(tokenExp)) {
+      let activeTimer: NodeJS.Timeout | undefined;
+      const scheduleExpiry = () => {
+        const remainingMs = tokenExp * 1000 - Date.now();
+        if (remainingMs <= 0) {
+          socket.disconnect(true);
+          return;
+        }
+        const MAX_TIMEOUT = 2_147_483_647;
+        activeTimer = setTimeout(() => {
+          if (remainingMs > MAX_TIMEOUT) {
+            scheduleExpiry();
+          } else {
+            socket.disconnect(true);
+          }
+        }, Math.min(remainingMs, MAX_TIMEOUT));
+        activeTimer.unref?.();
+      };
+      scheduleExpiry();
+      socket.on("disconnect", () => {
+        if (activeTimer) clearTimeout(activeTimer);
+      });
+    }
   });
 
   return io;
+}
+
+export function disconnectUserSockets(userId: string): void {
+  if (!io || !userId) return;
+  io.in(String(userId).toLowerCase()).disconnectSockets(true);
 }
 
 export function getSocketServer(): IOServer | null {

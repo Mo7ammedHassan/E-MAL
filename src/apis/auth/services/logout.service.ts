@@ -2,7 +2,7 @@ import LoginSession from "../models/loginSession.model";
 import hashRefreshToken, { legacyHash } from "../../../utils/hash-refresh-token";
 
 const logoutUser = async (refreshToken: string) => {
-    if (!refreshToken) {
+    if (typeof refreshToken !== "string" || !refreshToken.trim()) {
         return;
     }
 

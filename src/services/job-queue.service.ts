@@ -64,7 +64,17 @@ class JobQueueService {
   private bullWorker: Worker | null = null;
   private bullConnection: Redis | null = null;
   private bullInitPromise: Promise<Queue | null> | null = null;
+  private bullInitRetryAfterMs = 0;
   private bullReady = false;
+  private closing = false;
+  private lastBullWarnAt = 0;
+
+  private warnBullThrottled(err: unknown, message: string): void {
+    const now = Date.now();
+    if (now - this.lastBullWarnAt < 30_000) return;
+    this.lastBullWarnAt = now;
+    logger.warn({ err: sanitizeErrorText(err) }, message);
+  }
 
   private enqueued = 0;
   private completed = 0;
@@ -76,6 +86,7 @@ class JobQueueService {
   }
 
   private shouldUseBullMq(): boolean {
+    if (this.closing) return false;
     if (environment.NODE_ENV === "test") return false;
     if (environment.QUEUE_MODE === "memory") return false;
     return Boolean(environment.REDIS_URL);
@@ -92,13 +103,19 @@ class JobQueueService {
         lazyConnect: true,
       });
       connection.on("error", (err) => {
-        this.bullReady = false;
-        if (environment.NODE_ENV !== "production") {
-          logger.warn(
-            { err: sanitizeErrorText(err) },
-            "[JobQueue] Redis error, falling back to memory queue",
-          );
+        if (connection?.status !== "ready") {
+          this.bullReady = false;
         }
+        this.warnBullThrottled(
+          err,
+          "[JobQueue] Redis error, checking BullMQ readiness",
+        );
+      });
+      connection.on("close", () => {
+        this.bullReady = false;
+      });
+      connection.on("end", () => {
+        this.bullReady = false;
       });
       connection.on("ready", () => {
         this.bullReady = true;
@@ -108,13 +125,10 @@ class JobQueueService {
 
       queue = new Queue(QUEUE_NAME, { connection });
       queue.on("error", (err) => {
-        this.bullReady = false;
-        if (environment.NODE_ENV !== "production") {
-          logger.warn(
-            { err: sanitizeErrorText(err) },
-            "[JobQueue] Queue error",
-          );
+        if (connection?.status !== "ready") {
+          this.bullReady = false;
         }
+        this.warnBullThrottled(err, "[JobQueue] Queue error");
       });
 
       worker = new Worker(
@@ -130,13 +144,10 @@ class JobQueueService {
       );
 
       worker.on("error", (err) => {
-        this.bullReady = false;
-        if (environment.NODE_ENV !== "production") {
-          logger.warn(
-            { err: sanitizeErrorText(err) },
-            "[JobQueue] Worker error",
-          );
+        if (connection?.status !== "ready") {
+          this.bullReady = false;
         }
+        this.warnBullThrottled(err, "[JobQueue] Worker error");
       });
       worker.on("completed", () => {
         this.completed += 1;
@@ -163,20 +174,21 @@ class JobQueueService {
       this.bullQueue = queue;
       this.bullWorker = worker;
       this.bullReady = true;
+      this.bullInitRetryAfterMs = 0;
       return queue;
     } catch (err) {
       this.bullReady = false;
+      this.bullInitPromise = null;
+      this.bullInitRetryAfterMs = Date.now() + 30_000;
       if (worker) await worker.close().catch(() => undefined);
       if (queue) await queue.close().catch(() => undefined);
       if (connection) {
         await connection.quit().catch(() => connection?.disconnect());
       }
-      if (environment.NODE_ENV !== "production") {
-        logger.warn(
-          { err: sanitizeErrorText(err) },
-          "[JobQueue] BullMQ unavailable, using in-process async queue",
-        );
-      }
+      this.warnBullThrottled(
+        err,
+        "[JobQueue] BullMQ unavailable, using in-process async queue",
+      );
       return null;
     }
   }
@@ -184,10 +196,13 @@ class JobQueueService {
   private async ensureBullMq(): Promise<Queue | null> {
     if (!this.shouldUseBullMq()) return null;
     if (!this.bullInitPromise) {
+      if (Date.now() < this.bullInitRetryAfterMs) return null;
       this.bullInitPromise = this.initBullMq();
     }
     const queue = await this.bullInitPromise;
-    return this.bullReady && queue ? queue : null;
+    return this.bullReady && this.bullConnection?.status === "ready" && queue
+      ? queue
+      : null;
   }
 
   private pushDeadLetter(
@@ -298,9 +313,11 @@ class JobQueueService {
         });
         return;
       } catch (err) {
-        this.bullReady = false;
-        logger.warn(
-          { jobName: name, err: sanitizeErrorText(err) },
+        if (this.bullConnection?.status !== "ready") {
+          this.bullReady = false;
+        }
+        this.warnBullThrottled(
+          err,
           "[JobQueue] BullMQ enqueue failed, falling back to memory",
         );
       }
@@ -317,7 +334,10 @@ class JobQueueService {
 
   getMetrics(): JobQueueMetrics {
     return {
-      mode: this.bullReady ? "bullmq" : "memory",
+      mode:
+        this.bullReady && this.bullConnection?.status === "ready"
+          ? "bullmq"
+          : "memory",
       enqueued: this.enqueued,
       completed: this.completed,
       retried: this.retried,
@@ -340,25 +360,31 @@ class JobQueueService {
   }
 
   async close(): Promise<void> {
-    if (this.bullInitPromise) {
-      await this.bullInitPromise.catch(() => null);
-      this.bullInitPromise = null;
+    this.closing = true;
+    try {
+      if (this.bullInitPromise) {
+        await this.bullInitPromise.catch(() => null);
+        this.bullInitPromise = null;
+      }
+      if (this.bullWorker) {
+        await this.bullWorker.close().catch(() => undefined);
+        this.bullWorker = null;
+      }
+      await this.waitForIdle();
+      if (this.bullQueue) {
+        await this.bullQueue.close().catch(() => undefined);
+        this.bullQueue = null;
+      }
+      if (this.bullConnection) {
+        const conn = this.bullConnection;
+        this.bullConnection = null;
+        await conn.quit().catch(() => conn.disconnect());
+      }
+      this.bullReady = false;
+      this.bullInitRetryAfterMs = 0;
+    } finally {
+      this.closing = false;
     }
-    await this.waitForIdle();
-    if (this.bullWorker) {
-      await this.bullWorker.close().catch(() => undefined);
-      this.bullWorker = null;
-    }
-    if (this.bullQueue) {
-      await this.bullQueue.close().catch(() => undefined);
-      this.bullQueue = null;
-    }
-    if (this.bullConnection) {
-      const conn = this.bullConnection;
-      this.bullConnection = null;
-      await conn.quit().catch(() => conn.disconnect());
-    }
-    this.bullReady = false;
   }
 }
 

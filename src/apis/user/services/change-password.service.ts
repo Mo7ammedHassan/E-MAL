@@ -7,6 +7,7 @@ import LoginSession from "../../auth/models/loginSession.model";
 import createAuthTokens from "../../../utils/auth-tokens";
 import hashRefreshToken from "../../../utils/hash-refresh-token";
 import { invalidateAuthUserCache } from "../../../services/cache-invalidation.util";
+import { disconnectUserSockets } from "../../../socket/socket.server";
 
 const changePassword = async (
   id: ObjectId,
@@ -98,6 +99,7 @@ const changePassword = async (
   }
 
   await invalidateAuthUserCache(user._id);
+  disconnectUserSockets(String(user._id));
 
   return issuedTokens as {
     token: string;

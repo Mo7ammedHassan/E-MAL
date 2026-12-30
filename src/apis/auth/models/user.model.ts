@@ -4,6 +4,8 @@ import {
   invalidateAllAuthUsersCache,
   invalidateAuthUserCache,
 } from "../../../services/cache-invalidation.util";
+import logger from "../../../utils/logger";
+import PushSubscription from "../../notifications/model/push-subscription.model";
 export enum Role {
   ADMIN = "admin",
   USER = "user",
@@ -110,16 +112,83 @@ const extractIdsFromFilter = (filter: any): string[] => {
   return [];
 };
 
-const evictAuthCacheFromQuery = (query: any, doc?: any) => {
+const revokeUserRealtimeAndPush = (userId: string) => {
+  try {
+    // Lazy require avoids circular init between user.model.ts and socket.server.ts.
+    const { disconnectUserSockets } = require("../../../socket/socket.server") as {
+      disconnectUserSockets?: (id: string) => void;
+    };
+    disconnectUserSockets?.(userId);
+  } catch {
+    // Ignore when socket server is not initialized.
+  }
+  void PushSubscription.updateMany(
+    { userId, isActive: true } as any,
+    { $set: { isActive: false } },
+  ).catch((err) => {
+    logger.warn(
+      { err: err?.message || String(err), userId },
+      "[User] Failed to deactivate PushSubscriptions on revocation",
+    );
+  });
+};
+
+const updateDisablesUser = (update: unknown): boolean => {
+  if (!update) return false;
+  if (Array.isArray(update)) {
+    return update.some((stage) => updateDisablesUser(stage));
+  }
+  if (typeof update !== "object") return false;
+  const u = update as Record<string, any>;
+  const sets = u.$set && typeof u.$set === "object" ? u.$set : u;
+  if (
+    sets?.isActive === false ||
+    (sets?.deletedAt !== undefined && sets?.deletedAt !== null)
+  ) {
+    return true;
+  }
+  if (u.$unset && typeof u.$unset === "object" && "isActive" in u.$unset) {
+    return true;
+  }
+  if (
+    u.$currentDate &&
+    typeof u.$currentDate === "object" &&
+    "deletedAt" in u.$currentDate
+  ) {
+    return true;
+  }
+  return false;
+};
+
+const evictAuthCacheFromQuery = (
+  query: any,
+  doc?: any,
+  options: { forceRevoke?: boolean } = {},
+) => {
   // Skip premature eviction inside an active transaction (callers evict post-commit).
   if (query?.getOptions?.()?.session) return;
+  const queryOpts = query?.getOptions?.() || {};
+  const returnedDocIsAfter =
+    queryOpts.returnDocument === "after" || queryOpts.new === true;
+  const disablesUser =
+    options.forceRevoke === true ||
+    updateDisablesUser(query?.getUpdate?.()) ||
+    (returnedDocIsAfter &&
+      (doc?.isActive === false ||
+        (doc?.deletedAt !== undefined && doc?.deletedAt !== null)));
+
   if (doc?._id) {
-    void invalidateAuthUserCache(String(doc._id));
+    const idStr = String(doc._id);
+    void invalidateAuthUserCache(idStr);
+    if (disablesUser) revokeUserRealtimeAndPush(idStr);
     return;
   }
   const ids = extractIdsFromFilter(query?.getQuery?.());
   if (ids.length > 0) {
-    for (const id of ids) void invalidateAuthUserCache(id);
+    for (const id of ids) {
+      void invalidateAuthUserCache(id);
+      if (disablesUser) revokeUserRealtimeAndPush(id);
+    }
     return;
   }
   // Non-_id single-doc filter (e.g., { email }) — clear auth namespace safely.
@@ -127,8 +196,16 @@ const evictAuthCacheFromQuery = (query: any, doc?: any) => {
 };
 
 UserSchema.post("save", (doc: any) => {
+  if (doc?.$session?.()) return;
   if (doc?._id) {
-    void invalidateAuthUserCache(String(doc._id));
+    const idStr = String(doc._id);
+    void invalidateAuthUserCache(idStr);
+    if (
+      doc.isActive === false ||
+      (doc.deletedAt !== undefined && doc.deletedAt !== null)
+    ) {
+      revokeUserRealtimeAndPush(idStr);
+    }
   }
 });
 UserSchema.post("updateOne", function () {
@@ -138,10 +215,10 @@ UserSchema.post("findOneAndUpdate", function (doc: any) {
   evictAuthCacheFromQuery(this, doc);
 });
 UserSchema.post("deleteOne", function () {
-  evictAuthCacheFromQuery(this);
+  evictAuthCacheFromQuery(this, undefined, { forceRevoke: true });
 });
 UserSchema.post("findOneAndDelete", function (doc: any) {
-  evictAuthCacheFromQuery(this, doc);
+  evictAuthCacheFromQuery(this, doc, { forceRevoke: true });
 });
 UserSchema.post("replaceOne", function () {
   evictAuthCacheFromQuery(this);

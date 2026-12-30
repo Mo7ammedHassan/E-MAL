@@ -10,7 +10,7 @@ const logout: RequestHandler = async (
   try {
     const refreshToken = req.cookies?.refreshToken;
 
-    if (refreshToken) {
+    if (typeof refreshToken === "string" && refreshToken.trim()) {
       await logoutUser(refreshToken);
     }
 

@@ -25,6 +25,7 @@ class CacheService {
   private redisReady = false;
   private redisInitAttempted = false;
   private hadRedisOutage = false;
+  private lastRedisWarnAt = 0;
   private readonly memoryStore = new Map<string, MemoryEntry>();
   // Separate bounded store so public catalog floods can never evict auth entries.
   private readonly authMemoryStore = new Map<string, MemoryEntry>();
@@ -64,11 +65,21 @@ class CacheService {
 
       client.on("ready", () => {
         const shouldResync = this.hadRedisOutage;
-        this.redisReady = true;
-        this.hadRedisOutage = false;
         if (shouldResync) {
-          // Wipe stale Redis keys that may have missed invalidations during outage.
-          void this.clearRedisKeys();
+          // Keep redisReady=false until stale pre-outage Redis keys are wiped.
+          this.redisReady = false;
+          void this.clearRedisKeys(client).then((ok) => {
+            if (this.redis !== client) return;
+            if (ok && client.status === "ready") {
+              this.hadRedisOutage = false;
+              this.redisReady = true;
+            } else {
+              this.hadRedisOutage = true;
+              this.redisReady = false;
+            }
+          });
+        } else {
+          this.redisReady = true;
         }
       });
       client.on("close", () => {
@@ -78,7 +89,9 @@ class CacheService {
       client.on("error", (err) => {
         if (this.redisReady) this.hadRedisOutage = true;
         this.redisReady = false;
-        if (environment.NODE_ENV !== "production") {
+        const now = Date.now();
+        if (now - this.lastRedisWarnAt >= 30_000) {
+          this.lastRedisWarnAt = now;
           logger.warn(
             { err: err?.message || String(err) },
             "[Cache] Redis unavailable, using memory fallback",
@@ -89,7 +102,6 @@ class CacheService {
       this.redis = client;
       try {
         await client.connect();
-        this.redisReady = true;
       } catch {
         this.hadRedisOutage = true;
         this.redisReady = false;
@@ -99,9 +111,9 @@ class CacheService {
     return this.redisReady && this.redis ? this.redis : null;
   }
 
-  private async clearRedisKeys(): Promise<void> {
-    const redis = this.redis;
-    if (!redis || !this.redisReady) return;
+  private async clearRedisKeys(targetClient?: Redis | null): Promise<boolean> {
+    const redis = targetClient ?? this.redis;
+    if (!redis) return false;
     try {
       let cursor = "0";
       do {
@@ -117,8 +129,9 @@ class CacheService {
           await redis.del(...keys);
         }
       } while (cursor !== "0");
+      return true;
     } catch {
-      // Ignore Redis errors during resync cleanup.
+      return false;
     }
   }
 
@@ -129,19 +142,25 @@ class CacheService {
     return `h:${crypto.createHash("sha256").update(subKey).digest("hex")}`;
   }
 
-  private async getNamespaceVersion(namespace: string): Promise<number> {
+  private async getNamespaceVersion(
+    namespace: string,
+    redis: Redis | null,
+  ): Promise<{ ver: number; usedRedis: boolean }> {
     const verKey = `${KEY_PREFIX}:ns:${namespace}:ver`;
-    const redis = await this.ensureRedis();
     if (redis) {
       try {
         const raw = await redis.get(verKey);
-        const parsed = raw ? Number(raw) : 1;
-        return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+        const parsed = raw !== null ? Number(raw) : 0;
+        return {
+          ver: Number.isInteger(parsed) && parsed >= 0 ? parsed : 0,
+          usedRedis: true,
+        };
       } catch {
         this.hadRedisOutage = true;
+        this.redisReady = false;
       }
     }
-    return this.memoryVersions.get(namespace) ?? 1;
+    return { ver: this.memoryVersions.get(namespace) ?? 0, usedRedis: false };
   }
 
   private buildMemoryKeySync(
@@ -153,7 +172,7 @@ class CacheService {
     if (!versioned) {
       return `${KEY_PREFIX}:${namespace}:${safeSub}`;
     }
-    const ver = this.memoryVersions.get(namespace) ?? 1;
+    const ver = this.memoryVersions.get(namespace) ?? 0;
     return `${KEY_PREFIX}:${namespace}:v${ver}:${safeSub}`;
   }
 
@@ -161,13 +180,17 @@ class CacheService {
     namespace: string,
     subKey: string,
     versioned: boolean,
-  ): Promise<string> {
+    redis: Redis | null,
+  ): Promise<{ key: string; usedRedis: boolean }> {
     const safeSub = this.formatSubKey(subKey);
     if (!versioned) {
-      return `${KEY_PREFIX}:${namespace}:${safeSub}`;
+      return {
+        key: `${KEY_PREFIX}:${namespace}:${safeSub}`,
+        usedRedis: Boolean(redis),
+      };
     }
-    const ver = await this.getNamespaceVersion(namespace);
-    return `${KEY_PREFIX}:${namespace}:v${ver}:${safeSub}`;
+    const { ver, usedRedis } = await this.getNamespaceVersion(namespace, redis);
+    return { key: `${KEY_PREFIX}:${namespace}:v${ver}:${safeSub}`, usedRedis };
   }
 
   private pruneBucketIfFull(bucket: Map<string, MemoryEntry>, max: number): void {
@@ -195,10 +218,15 @@ class CacheService {
     if (!this.isEnabled()) return null;
 
     const versioned = options.versioned !== false;
-    const key = await this.buildKey(namespace, subKey, versioned);
     const redis = await this.ensureRedis();
+    const { key, usedRedis } = await this.buildKey(
+      namespace,
+      subKey,
+      versioned,
+      redis,
+    );
 
-    if (redis) {
+    if (redis && usedRedis) {
       try {
         const raw = await redis.get(key);
         if (raw === null) {
@@ -209,25 +237,29 @@ class CacheService {
         return JSON.parse(raw) as T;
       } catch {
         this.hadRedisOutage = true;
+        this.redisReady = false;
       }
     }
 
+    const memKey = usedRedis
+      ? this.buildMemoryKeySync(namespace, subKey, versioned)
+      : key;
     const bucket = this.getBucket(namespace);
-    const entry = bucket.get(key);
+    const entry = bucket.get(memKey);
     if (!entry) {
       this.misses += 1;
       return null;
     }
 
     if (entry.expiresAt <= Date.now()) {
-      bucket.delete(key);
+      bucket.delete(memKey);
       this.misses += 1;
       return null;
     }
 
     // Refresh LRU position.
-    bucket.delete(key);
-    bucket.set(key, entry);
+    bucket.delete(memKey);
+    bucket.set(memKey, entry);
     this.hits += 1;
     return JSON.parse(entry.value) as T;
   }
@@ -245,24 +277,33 @@ class CacheService {
     if (serialized === undefined) return;
 
     const versioned = options.versioned !== false;
-    const key = await this.buildKey(namespace, subKey, versioned);
     const redis = await this.ensureRedis();
+    const { key, usedRedis } = await this.buildKey(
+      namespace,
+      subKey,
+      versioned,
+      redis,
+    );
 
-    if (redis) {
+    if (redis && usedRedis) {
       try {
         await redis.set(key, serialized, "EX", Math.ceil(ttlSeconds));
         this.sets += 1;
         return;
       } catch {
         this.hadRedisOutage = true;
+        this.redisReady = false;
       }
     }
 
+    const memKey = usedRedis
+      ? this.buildMemoryKeySync(namespace, subKey, versioned)
+      : key;
     const bucket = this.getBucket(namespace);
     // Remove existing key first so overwriting at capacity never evicts another entry.
-    bucket.delete(key);
+    bucket.delete(memKey);
     this.pruneBucketIfFull(bucket, this.getMaxEntries());
-    bucket.set(key, {
+    bucket.set(memKey, {
       value: serialized,
       expiresAt: Date.now() + ttlSeconds * 1000,
     });
@@ -275,19 +316,45 @@ class CacheService {
     options: { versioned?: boolean } = {},
   ): Promise<void> {
     const versioned = options.versioned !== false;
+    const safeSub = this.formatSubKey(subKey);
     const bucket = this.getBucket(namespace);
     // Synchronously delete from local memory BEFORE any await to eliminate microtask races.
     const memKey = this.buildMemoryKeySync(namespace, subKey, versioned);
     bucket.delete(memKey);
+    const nsPrefix = `${KEY_PREFIX}:${namespace}:`;
+    for (const key of bucket.keys()) {
+      if (!key.startsWith(nsPrefix)) continue;
+      const rest = key.slice(nsPrefix.length);
+      if (rest === safeSub) {
+        bucket.delete(key);
+        continue;
+      }
+      const sep = rest.indexOf(":");
+      if (
+        sep > 1 &&
+        /^v\d+$/.test(rest.slice(0, sep)) &&
+        rest.slice(sep + 1) === safeSub
+      ) {
+        bucket.delete(key);
+      }
+    }
     this.invalidations += 1;
 
     const redis = await this.ensureRedis();
     if (redis) {
       try {
-        const redisKey = await this.buildKey(namespace, subKey, versioned);
-        await redis.del(redisKey);
+        const { key: redisKey, usedRedis } = await this.buildKey(
+          namespace,
+          subKey,
+          versioned,
+          redis,
+        );
+        if (usedRedis) {
+          await redis.del(redisKey);
+        }
       } catch {
         this.hadRedisOutage = true;
+        this.redisReady = false;
       }
     }
   }
@@ -320,7 +387,7 @@ class CacheService {
   }
 
   async invalidateNamespace(namespace: string): Promise<void> {
-    const nextMemVer = (this.memoryVersions.get(namespace) ?? 1) + 1;
+    const nextMemVer = (this.memoryVersions.get(namespace) ?? 0) + 1;
     this.memoryVersions.set(namespace, nextMemVer);
     this.invalidations += 1;
 

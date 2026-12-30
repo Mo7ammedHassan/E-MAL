@@ -6,6 +6,7 @@ import { verifyRefreshToken } from "../../../utils/jwt-verification";
 import LoginSession from "../models/loginSession.model";
 import User from "../models/user.model";
 import { invalidateAuthUserCache } from "../../../services/cache-invalidation.util";
+import { disconnectUserSockets } from "../../../socket/socket.server";
 
 const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
 
@@ -50,6 +51,7 @@ const refreshAccessTokenAndRefreshToken = async (
 
   const hmacHash = hashRefreshToken(refreshToken);
   const now = new Date();
+  let lastTxNow = now;
 
   let rotatedTokens: {
     token: string;
@@ -60,15 +62,18 @@ const refreshAccessTokenAndRefreshToken = async (
   const sessionDb = await mongoose.startSession();
   try {
     await sessionDb.withTransaction(async () => {
+      rotatedTokens = null;
+      const txNow = new Date();
+      lastTxNow = txNow;
       // Atomic rotation: revoke old active unexpired session and create replacement together.
       const session = await LoginSession.findOneAndUpdate(
         {
           refreshToken: hmacHash,
           userId: user._id,
           revokedAt: null,
-          expiresAt: { $gt: now },
+          expiresAt: { $gt: txNow },
         },
-        { $set: { revokedAt: now, lastUsedAt: now } },
+        { $set: { revokedAt: txNow, lastUsedAt: txNow } },
         { returnDocument: "after", session: sessionDb },
       );
 
@@ -85,7 +90,7 @@ const refreshAccessTokenAndRefreshToken = async (
         userId: user._id,
         ip: ip || null,
         userAgent: userAgent || null,
-        lastUsedAt: now,
+        lastUsedAt: txNow,
       }).save({ session: sessionDb });
 
       rotatedTokens = issued;
@@ -114,13 +119,14 @@ const refreshAccessTokenAndRefreshToken = async (
           ),
         ]);
         await invalidateAuthUserCache(user._id);
+        disconnectUserSockets(String(user._id));
         throw new AppError(
           "Refresh token reuse detected. All sessions revoked.",
           401,
         );
       }
 
-      if (existing.expiresAt <= now) {
+      if (existing.expiresAt <= lastTxNow) {
         throw new AppError(
           "Refresh token has expired. Please log in again.",
           401,

@@ -12,6 +12,7 @@ import logger, { httpLogger } from "./utils/logger";
 import cacheService from "./services/cache.service";
 import jobQueue from "./services/job-queue.service";
 import { closeEmailTransporter } from "./apis/auth/services/email.service";
+import { waitForPendingExternalNotifications } from "./apis/notifications/services/external-notification.service";
 import { setIsShuttingDown } from "./services/shutdown-state.service";
 import { healthRouter, readyRouter } from "./apis/health/router/health.router";
 import authRouter from "./apis/auth/router/auth.route";
@@ -188,6 +189,10 @@ export function gracefulShutdown(signal = "SIGTERM"): Promise<void> {
 
     await jobQueue.close().catch((err) => {
       logger.error({ err }, "Error closing job queue");
+    });
+
+    await waitForPendingExternalNotifications().catch((err) => {
+      logger.error({ err }, "Error draining external notifications");
     });
 
     try {

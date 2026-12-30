@@ -644,20 +644,20 @@ Cache metrics during benchmark: `backend=memory`, `hits=9231`, `misses=33`, `hit
 ## Batch 22 — Auth, Socket.IO Revocation, Cache/Redis Consistency, CORS & Queue/Shutdown Reliability
 
 ### Tasks
-- [ ] `[HIGH]` Disconnect revoked/expired Socket.IO sessions (`socket.server.ts`): export `disconnectUserSockets(userId)`, enforce `decoded.exp` auto-disconnect timer, and invoke on `logoutAllDevices`, `change-password`, `reset-password`, refresh reuse detection, and user deactivation/soft-delete (plus deactivate `PushSubscription` on deactivation/deletion).
-- [ ] `[HIGH]` Fix `cacheService.invalidateNamespace()` first-call no-op in Redis (`cache.service.ts`): default missing namespace versions to `0` (`v0 -> v1`) in both Redis and memory, and keep `del()` consistent across versioned keys.
-- [ ] `[MEDIUM]` Prevent Redis reconnect race (`cache.service.ts`): keep `redisReady = false` until `clearRedisKeys(client)` completes.
-- [ ] `[MEDIUM]` Add `"x-guest-session"` to `corsOptions.allowedHeaders` (`src/config/cors-options.ts`).
-- [ ] `[MEDIUM]` Reset `rotatedTokens = null` and recompute `txNow` at the top of `withTransaction` in `refresh.service.ts`.
-- [ ] `[MEDIUM]` Drain pending external notifications (`waitForPendingExternalNotifications()`) in `gracefulShutdown()` (`src/app.ts`) before closing SMTP/cache/MongoDB.
-- [ ] `[MEDIUM]` Harden `JobQueueService` (`job-queue.service.ts`): reset `bullInitPromise` on failure with retry cooldown, avoid permanently disabling `bullReady` on non-disconnect errors, and replace silent production Redis error suppression with throttled warnings across queue/cache/socket.
-- [ ] `[LOW]` Guard non-string `j:` JSON cookies in `POST /auth/logout` (`logout.controller.ts`, `logout.service.ts`).
-- [ ] `[TEST]` Add `tests/batch22-auth-socket-cache-resilience.test.ts` covering these fixes.
+- [x] `[HIGH]` Disconnect revoked/expired Socket.IO sessions (`socket.server.ts`): export `disconnectUserSockets(userId)`, enforce `decoded.exp` auto-disconnect timer (plus post-join re-check), and invoke on `logoutAllDevices`, `change-password`, `reset-password`, refresh reuse detection, and user deactivation/soft-delete (plus deactivate `PushSubscription` on deactivation/deletion).
+- [x] `[HIGH]` Fix `cacheService.invalidateNamespace()` first-call no-op in Redis (`cache.service.ts`): default missing namespace versions to `0` (`v0 -> v1`) in both Redis and memory, and keep `del()` exact across versioned keys.
+- [x] `[MEDIUM]` Prevent Redis reconnect race (`cache.service.ts`): keep `redisReady = false` until `clearRedisKeys(client)` completes and match version source/store via a single `ensureRedis()` call.
+- [x] `[MEDIUM]` Add `"x-guest-session"` to `corsOptions.allowedHeaders` (`src/config/cors-options.ts`).
+- [x] `[MEDIUM]` Reset `rotatedTokens = null` and recompute `txNow` (tracked via `lastTxNow`) at the top of `withTransaction` in `refresh.service.ts`.
+- [x] `[MEDIUM]` Drain pending external notifications (`waitForPendingExternalNotifications()`) in `gracefulShutdown()` (`src/app.ts`) before closing SMTP/cache/MongoDB.
+- [x] `[MEDIUM]` Harden `JobQueueService` (`job-queue.service.ts`): reset `bullInitPromise` on failure with retry cooldown, add `closing` guard, avoid permanently disabling `bullReady` on non-disconnect errors, and replace silent production Redis error suppression with throttled warnings across queue/cache/socket.
+- [x] `[LOW]` Guard non-string `j:` JSON cookies in `POST /auth/logout` (`logout.controller.ts`, `logout.service.ts`).
+- [x] `[TEST]` Add `tests/batch22-auth-socket-cache-resilience.test.ts` covering these fixes.
 
 ### Done / Verify
-- [ ] Independent read-only review subagent findings fixed.
-- [ ] `npx tsc --noEmit`, `npm run build`, and relevant tests pass with `0` errors.
-- [ ] Clean `git commit` created.
+- [x] Independent read-only review subagent findings fixed (reconnect resync return status & single `ensureRedis()`, exact `del()` version matching, user hook operators/hard-delete/reactivation/session checks, `lastTxNow`, post-join socket re-check & finite/long `tokenExp` timer, `jobQueue.closing` guard & worker-before-idle close order).
+- [x] `npx tsc --noEmit`, `npm run build`, and relevant tests pass with `0` errors (`6/6` test files, `27/27` tests).
+- [x] Clean `git commit` created.
 
 ---
 
