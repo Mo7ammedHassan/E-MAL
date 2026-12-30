@@ -22,8 +22,10 @@ const validate =
     } catch (error) {
       if (error instanceof ZodError) {
         const message = error.issues
-          .map(err => err.message)
-          .join(", ");
+          .slice(0, 10)
+          .map((err) => err.message.slice(0, 200))
+          .join(", ")
+          .slice(0, 1000);
 
         return next(new AppError(message, 400));
       }

@@ -664,13 +664,13 @@ Cache metrics during benchmark: `backend=memory`, `hits=9231`, `misses=33`, `hit
 ## Batch 23 — Dependency Security Upgrades, Validation Bounds, `/ready` Hardening & Full Verification
 
 ### Tasks
-- [ ] `[HIGH]` Upgrade production dependencies to fix reachable Pre-Auth DoS & CVE advisories (`body-parser >= 2.4.0`, `socket.io` stack: `engine.io >= 6.6.13`, `ws >= 8.23.0`, `socket.io-parser >= 4.2.7`, `zod >= 4.6.6`, `mongoose`/`mongodb >= 7.9.0`, `proxy-addr >= 2.0.8`) and remove dead `uuid` / `@types/uuid` from `package.json`.
-- [ ] `[MEDIUM]` Cap formatted Zod issues to first 10 (`validate-body.middleware.ts`, `global-error-handling.middleware.ts`) and add `.max()` bounds to `variants`, `images`, `tags`, `attributes` (`store-product.validation.ts`) and `missingItems` (`store-order.validation.ts`).
-- [ ] `[LOW]` Add `.max(254)` to all `z.email()` schemas (`register`, `forgot-password`, `email-verification`, `create-store`).
-- [ ] `[LOW]` Harden `GET /ready` (`health.router.ts`, `src/app.ts`): add `limiterMax: 120`, 2s ping coalescing cache (bypassed in `test`/shutdown), and minimal payload in `production`.
-- [ ] `[TEST]` Add `tests/batch23-hardening-deps.test.ts`, check OpenAPI (`npm run openapi:check`), and run full `npm test` + `npm audit --omit=dev`.
+- [x] `[HIGH]` Upgrade production dependencies to fix reachable Pre-Auth DoS & CVE advisories (`body-parser 2.4.0`, `socket.io` stack: `engine.io 6.6.13`, `ws 8.23.4`, `socket.io-parser 4.2.8`, `zod 4.6.7`, `mongoose 9.14.1`, `mongodb 7.10.1`, `proxy-addr 2.0.8`) and remove dead `uuid` / `@types/uuid` from `package.json`. (Only `nodemailer 8.0.11` remains — breaking major `11.4.1`, unreachable through HTTP API.)
+- [x] `[MEDIUM]` Cap formatted Zod issues to first 10 with per-issue (200 chars) and total (1000 chars) truncation (`validate-body.middleware.ts`, `validate-params.middleware.ts`, `global-error-handling.middleware.ts`) and add `.max()` bounds to `variants` (50), `images` (20), `tags` (30), `attributes` (30) (`store-product.validation.ts`) and `missingItems` (100) (`store-order.validation.ts`).
+- [x] `[LOW]` Add `.max(254)` to all 6 `.email()` schemas (`register`, `login`, `forgot-password`, `email-verification` x2, `create-store`).
+- [x] `[LOW]` Harden `GET /ready` (`health.router.ts`, `src/app.ts`): probe-safe `60 req / 60s` rate limit, 2s ping coalescing cache (bypassed in `test`/shutdown, guarded against reconnect race), and minimal payload in `production`.
+- [x] `[TEST]` Add `tests/batch23-hardening-deps.test.ts`, regenerate OpenAPI (`swagger/e-mall.openapi.json` — 96 paths / 115 operations), fix `express-rate-limit` named import warning, and run full `npm test` + `npm audit --omit=dev`.
 
 ### Done / Verify
-- [ ] Independent read-only review subagent findings fixed.
-- [ ] `npx tsc --noEmit`, `npm run build`, and entire `npm test` suite pass with `0` errors.
-- [ ] Clean `git commit` created.
+- [x] Independent read-only review subagent findings fixed (probe-safe `/ready` limiter window, per-issue/total message truncation + `validate-params`, `/ready` reconnect cache guard, test route URL fix).
+- [x] `npx tsc --noEmit`, `npm run build`, and entire `npm test` suite pass with `0` errors (**22/22 test files, 79/79 tests**).
+- [x] Clean `git commit` created.

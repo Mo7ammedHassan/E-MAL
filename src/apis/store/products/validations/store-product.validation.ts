@@ -31,9 +31,12 @@ const variantShape = {
     .optional(),
   trackInventory: z.boolean().optional(),
   imageUrl: z.string().optional(),
-  images: z.array(z.string()).optional(),
+  images: z.array(z.string()).max(20, "A variant can have at most 20 images").optional(),
   isDefault: z.boolean().optional(),
-  attributes: z.array(attributeSchema).optional(),
+  attributes: z
+    .array(attributeSchema)
+    .max(30, "A variant can have at most 30 attributes")
+    .optional(),
 };
 
 function variantRefinement(variant: any, ctx: z.RefinementCtx) {
@@ -96,10 +99,13 @@ export const createStoreProductSchema = z.object({
     .max(5, "A product can belong to at most 5 categories")
     .optional(),
   basePrice: z.number().min(0).optional(),
-  variants: z.array(createStoreProductVariantSchema).min(1),
+  variants: z
+    .array(createStoreProductVariantSchema)
+    .min(1)
+    .max(50, "A product can have at most 50 variants"),
   defaultVariantId: z.string().optional(),
-  images: z.array(z.string()).optional(),
-  tags: z.array(z.string()).optional(),
+  images: z.array(z.string()).max(20, "A product can have at most 20 images").optional(),
+  tags: z.array(z.string()).max(30, "A product can have at most 30 tags").optional(),
 });
 
 export const updateStoreProductSchema = z.object({
@@ -115,11 +121,14 @@ export const updateStoreProductSchema = z.object({
     .max(5, "A product can belong to at most 5 categories")
     .optional(),
   basePrice: z.number().min(0).optional(),
-  variants: z.array(storeProductVariantSchema).optional(),
+  variants: z
+    .array(storeProductVariantSchema)
+    .max(50, "A product can have at most 50 variants")
+    .optional(),
   addVariant: createStoreProductVariantSchema.optional(),
   defaultVariantId: z.string().optional(),
-  images: z.array(z.string()).optional(),
-  tags: z.array(z.string()).optional(),
+  images: z.array(z.string()).max(20, "A product can have at most 20 images").optional(),
+  tags: z.array(z.string()).max(30, "A product can have at most 30 tags").optional(),
   isActive: z.boolean().optional(),
 });
 

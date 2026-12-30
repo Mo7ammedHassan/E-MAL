@@ -12,6 +12,7 @@ export const registerSchema = z.object({
 
   email: z
     .email({ message: "Invalid email format" })
+    .max(254, "Email is too long")
     .transform((v) => v.trim().toLowerCase()),
 
   password: z

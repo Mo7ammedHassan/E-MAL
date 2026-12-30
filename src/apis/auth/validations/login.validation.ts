@@ -3,6 +3,7 @@ import { z } from "zod";
 export const loginSchema = z.object({
   email: z
     .email({ message: "Invalid email format" })
+    .max(254, "Email is too long")
     .transform((v) => v.trim().toLowerCase()),
 
   password: z

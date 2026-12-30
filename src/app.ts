@@ -73,7 +73,13 @@ app.use(cookieParser());
 app.use(xss);
 export const API_ROUTERS = [
   { prefix: "/health", tag: "Health", router: healthRouter },
-  { prefix: "/ready", tag: "Health", router: readyRouter },
+  {
+    prefix: "/ready",
+    tag: "Health",
+    limiterMax: 60,
+    limiterWindowMs: 60_000,
+    router: readyRouter,
+  },
   { prefix: "/auth", tag: "Auth", router: authRouter },
   { prefix: "/user", tag: "User", router: userRouter },
   { prefix: "/categories", tag: "Categories", router: categoryRouter },
@@ -120,7 +126,13 @@ export const API_ROUTERS = [
 
 for (const entry of API_ROUTERS) {
   if ("limiterMax" in entry && entry.limiterMax) {
-    app.use(entry.prefix, createAuthLimiter(entry.limiterMax), entry.router);
+    const windowMs =
+      "limiterWindowMs" in entry ? entry.limiterWindowMs : undefined;
+    app.use(
+      entry.prefix,
+      createAuthLimiter(entry.limiterMax, windowMs),
+      entry.router,
+    );
   } else {
     app.use(entry.prefix, entry.router);
   }

@@ -3,6 +3,7 @@ import { z } from "zod";
 export const emailVerificationSchema = z.object({
   email: z
     .email({ message: "Invalid email format" })
+    .max(254, "Email is too long")
     .transform((v) => v.trim().toLowerCase()),
 
   verifyCode: z
@@ -19,5 +20,6 @@ export const emailVerificationSchema = z.object({
 export const sendCodeEmailVerificationSchema = z.object({
   email: z
     .email({ message: "Invalid email format" })
+    .max(254, "Email is too long")
     .transform((v) => v.trim().toLowerCase()),
 });

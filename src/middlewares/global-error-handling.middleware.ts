@@ -51,13 +51,15 @@ const handleValidationErrorDB = (err: any): AppError => {
 };
 
 const handleZodError = (err: ZodError): AppError => {
-  const issues = Array.isArray(err?.issues) ? err.issues : [];
+  const issues = Array.isArray(err?.issues) ? err.issues.slice(0, 10) : [];
   const message = issues
     .map((issue) => {
-      const path = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
-      return `${path}${issue.message}`;
+      const path =
+        issue.path.length > 0 ? `${issue.path.join(".").slice(0, 100)}: ` : "";
+      return `${path}${issue.message}`.slice(0, 200);
     })
-    .join(", ");
+    .join(", ")
+    .slice(0, 1000);
   return new AppError(message || "Invalid request data.", 400);
 };
 

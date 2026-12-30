@@ -2202,8 +2202,9 @@
                 "properties": {
                   "email": {
                     "type": "string",
+                    "maxLength": 254,
                     "format": "email",
-                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                   },
                   "verifyCode": {
                     "type": "string",
@@ -2276,8 +2277,9 @@
                 "properties": {
                   "email": {
                     "type": "string",
+                    "maxLength": 254,
                     "format": "email",
-                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                   }
                 },
                 "required": [
@@ -2501,8 +2503,9 @@
                 "properties": {
                   "email": {
                     "type": "string",
+                    "maxLength": 254,
                     "format": "email",
-                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                   },
                   "password": {
                     "type": "string",
@@ -2795,8 +2798,9 @@
                   },
                   "email": {
                     "type": "string",
+                    "maxLength": 254,
                     "format": "email",
-                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                   },
                   "password": {
                     "type": "string",
@@ -3001,8 +3005,9 @@
                 "properties": {
                   "email": {
                     "type": "string",
+                    "maxLength": 254,
                     "format": "email",
-                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                   }
                 },
                 "required": [
@@ -8447,8 +8452,9 @@
                   },
                   "email": {
                     "type": "string",
+                    "maxLength": 254,
                     "format": "email",
-                    "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                   },
                   "categoryName": {
                     "type": "string",
@@ -9115,6 +9121,7 @@
                   },
                   "missingItems": {
                     "minItems": 1,
+                    "maxItems": 100,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -10196,6 +10203,7 @@
                   },
                   "variants": {
                     "minItems": 1,
+                    "maxItems": 50,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -10226,6 +10234,7 @@
                           "type": "string"
                         },
                         "images": {
+                          "maxItems": 20,
                           "type": "array",
                           "items": {
                             "type": "string"
@@ -10235,6 +10244,7 @@
                           "type": "boolean"
                         },
                         "attributes": {
+                          "maxItems": 30,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -10265,12 +10275,14 @@
                     "type": "string"
                   },
                   "images": {
+                    "maxItems": 20,
                     "type": "array",
                     "items": {
                       "type": "string"
                     }
                   },
                   "tags": {
+                    "maxItems": 30,
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -10628,6 +10640,7 @@
                     "minimum": 0
                   },
                   "variants": {
+                    "maxItems": 50,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -10658,6 +10671,7 @@
                           "type": "string"
                         },
                         "images": {
+                          "maxItems": 20,
                           "type": "array",
                           "items": {
                             "type": "string"
@@ -10667,6 +10681,7 @@
                           "type": "boolean"
                         },
                         "attributes": {
+                          "maxItems": 30,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -10726,6 +10741,7 @@
                         "type": "string"
                       },
                       "images": {
+                        "maxItems": 20,
                         "type": "array",
                         "items": {
                           "type": "string"
@@ -10735,6 +10751,7 @@
                         "type": "boolean"
                       },
                       "attributes": {
+                        "maxItems": 30,
                         "type": "array",
                         "items": {
                           "type": "object",
@@ -10764,12 +10781,14 @@
                     "type": "string"
                   },
                   "images": {
+                    "maxItems": 20,
                     "type": "array",
                     "items": {
                       "type": "string"
                     }
                   },
                   "tags": {
+                    "maxItems": 30,
                     "type": "array",
                     "items": {
                       "type": "string"

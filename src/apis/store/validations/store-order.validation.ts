@@ -22,6 +22,7 @@ export const updateStoreOrderSchema = z
         }),
       )
       .min(1)
+      .max(100, "Cannot report more than 100 missing items")
       .optional(),
   })
   .superRefine((data, ctx) => {
