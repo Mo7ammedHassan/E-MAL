@@ -13,8 +13,8 @@ Supports multi-store carts, single-order splitting with snapshots, inventory res
 ## Quick Start (Fresh Clone)
 
 ```bash
-git clone https://github.com/Mo7ammedHassan/E-MALL.git
-cd E-MALL
+git clone https://github.com/Mo7ammedHassan/E-MAL.git
+cd E-MAL
 npm install
 cp .env.example .env
 ```
