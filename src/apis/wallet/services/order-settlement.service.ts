@@ -4,6 +4,7 @@ import logger from "../../../utils/logger";
 import { fromMinorUnits, toMinorUnits } from "../../../utils/money.util";
 import Order, { IOrder } from "../../order/models/order.model";
 import PaymentSplit from "../models/payment-split.model";
+import WalletTransaction from "../models/wallet-transaction.model";
 import {
   computeCommissionSplit,
   resolveStoreCommissionRate,
@@ -295,8 +296,37 @@ export const reverseOnlineOrderPayment = async (params: {
   const orderId = order._id;
   const orderIdStr = String(orderId);
 
+  // Always check for a late/duplicate capture escrow hold FIRST so refunding
+  // a secondary payment never touches the order's primary PaymentSplits.
+  const holdTx: any = await WalletTransaction.findOne({
+    idempotencyKey: `late_capture:${paymentId}:hold:credit`,
+  } as any)
+    .session(session)
+    .lean();
+  if (holdTx) {
+    const systemWallets = await ensureSystemWallets(session);
+    await postDoubleEntryTransfer(
+      {
+        idempotencyKey: `late_capture:${paymentId}:refund`,
+        type: "refund_debit",
+        debitWalletId: systemWallets.escrow._id,
+        debitBucket: "available",
+        creditWalletId: systemWallets.externalClearing._id,
+        creditBucket: "available",
+        amount: holdTx.amount,
+        orderId,
+        paymentId,
+        actorId,
+        note: `Refund reversal for late-captured payment ${paymentId} on order ${orderIdStr}`,
+      },
+      session,
+    );
+    return 1;
+  }
+
   const activeSplits = await PaymentSplit.find({
     orderId,
+    paymentId,
     status: { $in: ["pending", "released"] },
   } as any).session(session);
 

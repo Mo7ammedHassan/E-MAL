@@ -3,6 +3,7 @@ import AppError from "../../../utils/app-error";
 import { toMinorUnits } from "../../../utils/money.util";
 import Order from "../models/order.model";
 import Payment from "../models/payment.model";
+import PaymentSplit from "../../wallet/models/payment-split.model";
 import { invalidateStoreDashboardCache } from "../../../services/cache-invalidation.util";
 import jobQueue from "../../../services/job-queue.service";
 import logger from "../../../utils/logger";
@@ -21,6 +22,10 @@ import {
   postOnlinePaymentSettlement,
   reverseOnlineOrderPayment,
 } from "../../wallet/services/order-settlement.service";
+import {
+  ensureSystemWallets,
+  postDoubleEntryTransfer,
+} from "../../wallet/services/ledger.service";
 
 export type PaymentWebhookEvent =
   | "payment.succeeded"
@@ -59,6 +64,12 @@ export const handlePaymentWebhook = async (
       }
 
       const order = await getOrderDocument(resolvedOrderId, session);
+      if (paymentDoc && String(paymentDoc.orderId) !== String(order._id)) {
+        throw new AppError(
+          "Webhook orderId does not match payment record",
+          400,
+        );
+      }
       orderUserId = String(order.userId);
       affectedStoreIds = order.stores.map((s) => String(s.storeId));
 
@@ -66,7 +77,7 @@ export const handlePaymentWebhook = async (
         throw new AppError("Order is not configured for online payment", 400);
       }
 
-      if (!paymentDoc && order.payment.paymentRecordId) {
+      if (!paymentDoc && !payload.providerOrderId && order.payment.paymentRecordId) {
         paymentDoc = await Payment.findById(
           order.payment.paymentRecordId,
         ).session(session);
@@ -122,13 +133,101 @@ export const handlePaymentWebhook = async (
       };
 
       if (payload.event === "payment.succeeded") {
-        if (
-          order.orderStatus === "cancelled" ||
-          ["paid", "refund_pending", "refunded"].includes(
+        const isAlreadySettledStatus = [
+          "paid",
+          "refund_pending",
+          "refunded",
+        ].includes(order.payment.status);
+        const isCancelledOrder = order.orderStatus === "cancelled";
+
+        if (isCancelledOrder || isAlreadySettledStatus) {
+          // Recover late/duplicate captures without reactivating cancelled orders or dropping funds.
+          const activePayment = await ensurePaymentDoc();
+          const hasExistingOrderSplits = Boolean(
+            await PaymentSplit.exists({
+              orderId: order._id,
+              paymentId: String(activePayment._id),
+            } as any).session(session),
+          );
+          const alreadyHandledPayment =
+            activePayment.status === "refunded" ||
+            activePayment.status === "refund_pending" ||
+            hasExistingOrderSplits ||
+            (!isCancelledOrder &&
+              order.payment.paymentRecordId &&
+              String(order.payment.paymentRecordId) === String(activePayment._id) &&
+              activePayment.status === "paid");
+
+          if (alreadyHandledPayment) {
+            if (!order.payment.processedWebhookEventIds.includes(payload.eventId)) {
+              order.payment.processedWebhookEventIds.push(payload.eventId);
+              await order.save({ session });
+            }
+            if (!activePayment.webhookEventIds.includes(payload.eventId)) {
+              activePayment.webhookEventIds.push(payload.eventId);
+              await activePayment.save({ session });
+            }
+            duplicate = true;
+            return;
+          }
+
+          activePayment.status = "refund_pending";
+          activePayment.paidAt = activePayment.paidAt ?? now;
+          if (payload.transactionId) {
+            activePayment.transactionId = payload.transactionId;
+          }
+          if (!activePayment.webhookEventIds.includes(payload.eventId)) {
+            activePayment.webhookEventIds.push(payload.eventId);
+          }
+
+          order.payment.processedWebhookEventIds.push(payload.eventId);
+          const orderHasPrimarySettled = ["paid", "refund_pending", "refunded"].includes(
             order.payment.status,
-          ) ||
-          order.orderStatus !== "waiting_payment"
-        ) {
+          );
+          if (isCancelledOrder && !orderHasPrimarySettled) {
+            order.payment.status = "refund_pending";
+            if (!order.payment.paymentRecordId) {
+              order.payment.paymentRecordId = activePayment._id;
+            }
+            appendOrderStatusHistory(
+              order,
+              order.orderStatus,
+              undefined,
+              `Late payment captured after cancellation; flagged for refund (${payload.eventId})`,
+            );
+          } else {
+            appendOrderStatusHistory(
+              order,
+              order.orderStatus,
+              undefined,
+              `Duplicate/late payment (${String(activePayment._id)}) captured; flagged for separate refund (${payload.eventId})`,
+            );
+          }
+
+          // Save order first for optimisticConcurrency safety before wallet writes.
+          await order.save({ session });
+          await activePayment.save({ session });
+
+          const systemWallets = await ensureSystemWallets(session);
+          await postDoubleEntryTransfer(
+            {
+              idempotencyKey: `late_capture:${String(activePayment._id)}:hold`,
+              type: "payment_hold",
+              debitWalletId: systemWallets.externalClearing._id,
+              debitBucket: "available",
+              creditWalletId: systemWallets.escrow._id,
+              creditBucket: "available",
+              amount: amountMinor,
+              orderId: order._id,
+              paymentId: String(activePayment._id),
+              note: `Captured funds held in escrow pending refund (${payload.eventId})`,
+            },
+            session,
+          );
+          return;
+        }
+
+        if (order.orderStatus !== "waiting_payment") {
           throw new AppError(
             "Order is not eligible to receive payment confirmation",
             409,
@@ -214,6 +313,61 @@ export const handlePaymentWebhook = async (
         }
         await activePayment.save({ session });
       } else {
+        const isPrimaryPayment =
+          !paymentDoc ||
+          !order.payment.paymentRecordId ||
+          String(paymentDoc._id) === String(order.payment.paymentRecordId);
+
+        // If this webhook targets a separate late/duplicate payment doc, refund only that doc
+        // without clobbering the order's primary payment record or status.
+        if (!isPrimaryPayment && paymentDoc) {
+          if (paymentDoc.status === "refunded") {
+            order.payment.processedWebhookEventIds.push(payload.eventId);
+            await order.save({ session });
+            if (!paymentDoc.webhookEventIds.includes(payload.eventId)) {
+              paymentDoc.webhookEventIds.push(payload.eventId);
+              if (payload.transactionId && !paymentDoc.refundTransactionId) {
+                paymentDoc.refundTransactionId = payload.transactionId;
+              }
+              await paymentDoc.save({ session });
+            }
+            duplicate = true;
+            return;
+          }
+          if (paymentDoc.status !== "refund_pending") {
+            throw new AppError(
+              "Secondary payment refund webhook requires refund_pending status",
+              409,
+            );
+          }
+
+          order.payment.processedWebhookEventIds.push(payload.eventId);
+          appendOrderStatusHistory(
+            order,
+            order.orderStatus,
+            undefined,
+            `Secondary late/duplicate payment (${String(paymentDoc._id)}) refunded (${payload.eventId})`,
+          );
+          await order.save({ session });
+
+          paymentDoc.status = "refunded";
+          paymentDoc.refundedAt = now;
+          if (payload.transactionId) {
+            paymentDoc.refundTransactionId = payload.transactionId;
+          }
+          if (!paymentDoc.webhookEventIds.includes(payload.eventId)) {
+            paymentDoc.webhookEventIds.push(payload.eventId);
+          }
+          await paymentDoc.save({ session });
+
+          await reverseOnlineOrderPayment({
+            order,
+            paymentId: String(paymentDoc._id),
+            session,
+          });
+          return;
+        }
+
         // Handle late refund webhooks for already-refunded orders idempotently (200 OK).
         if (
           order.orderStatus === "cancelled" &&
@@ -248,7 +402,9 @@ export const handlePaymentWebhook = async (
         const activePayment = await ensurePaymentDoc();
 
         order.payment.status = "refunded";
-        order.payment.paymentRecordId = activePayment._id;
+        if (!order.payment.paymentRecordId) {
+          order.payment.paymentRecordId = activePayment._id;
+        }
         order.payment.processedWebhookEventIds.push(payload.eventId);
         appendOrderStatusHistory(
           order,

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
+import environment from "../../../config/environment";
 import AppError from "../../../utils/app-error";
 import hashWithCrypto from "../../../utils/hash-with-crypto";
 import { toMinorUnits } from "../../../utils/money.util";
@@ -24,6 +25,8 @@ import {
   assertRiderWithinCodCashCap,
   recordCodOrderDeliveryLiability,
 } from "../../wallet/services/cod-settlement.service";
+import { getOrCreateRiderCodWallet } from "../../wallet/services/ledger.service";
+import Wallet from "../../wallet/models/wallet.model";
 import {
   getOrderDocument,
   idsEqual,
@@ -92,50 +95,99 @@ export const updateOrderDeliveryStatus = async (
     const now = new Date();
 
     const candidateOrder = await Order.findById(oid)
-      .select("payment.method")
+      .select("payment.method totals.grandTotal")
       .lean();
-    if (candidateOrder?.payment?.method === "cod") {
-      await assertRiderWithinCodCashCap(riderObjId);
-    }
+    const isCodWithCap =
+      candidateOrder?.payment?.method === "cod" &&
+      environment.DELIVERY_MAX_COD_CASH_IN_HAND > 0;
 
-    const assigned = await Order.findOneAndUpdate(
-      {
-        _id: oid,
-        orderStatus: "ready_for_delivery",
-        "delivery.status": "none",
-      } as any,
-      {
-        $set: {
-          "delivery.status": "assigned",
-          "delivery.riderId": riderObjId,
-          "delivery.assignedAt": now,
-        },
-        $inc: { __v: 1 },
-        $push: {
-          statusHistory: {
-            status: "ready_for_delivery",
-            changedAt: now,
-            actorId: input.actorId
-              ? toOrderObjectId(input.actorId, "actorId")
-              : riderObjId,
-            note: "Delivery rider assigned",
+    // Pre-create rider COD wallet OUTSIDE the transaction so concurrent first-time
+    // assignments never hit a non-retryable E11000 inside withTransaction().
+    const riderWalletPre = isCodWithCap
+      ? await getOrCreateRiderCodWallet(riderObjId)
+      : null;
+
+    const performAssign = async (session?: mongoose.ClientSession) => {
+      if (isCodWithCap && session && riderWalletPre) {
+        // Acquire a per-rider write lock on the rider's COD wallet so concurrent
+        // COD assignments across distinct orders serialize and cannot bypass the cap.
+        await Wallet.findOneAndUpdate(
+          { _id: riderWalletPre._id } as any,
+          { $inc: { __v: 1 } },
+          { session },
+        );
+        // Re-read payment method & grandTotal inside the transaction to prevent TOCTOU.
+        const txCandidate = await Order.findById(oid)
+          .select("payment.method totals.grandTotal")
+          .session(session)
+          .lean();
+        if (txCandidate?.payment?.method === "cod") {
+          await assertRiderWithinCodCashCap(riderObjId, {
+            additionalAmountMinor: toMinorUnits(
+              txCandidate.totals?.grandTotal ?? 0,
+            ),
+            session,
+          });
+        }
+      }
+
+      const assigned = await Order.findOneAndUpdate(
+        {
+          _id: oid,
+          orderStatus: "ready_for_delivery",
+          "delivery.status": "none",
+        } as any,
+        {
+          $set: {
+            "delivery.status": "assigned",
+            "delivery.riderId": riderObjId,
+            "delivery.assignedAt": now,
+          },
+          $inc: { __v: 1 },
+          $push: {
+            statusHistory: {
+              status: "ready_for_delivery",
+              changedAt: now,
+              actorId: input.actorId
+                ? toOrderObjectId(input.actorId, "actorId")
+                : riderObjId,
+              note: "Delivery rider assigned",
+            },
           },
         },
-      },
-      { returnDocument: "after" },
-    ).lean();
+        { returnDocument: "after", ...(session ? { session } : {}) },
+      ).lean();
 
-    if (!assigned) {
-      const existing = await Order.findById(oid)
-        .select("orderStatus delivery.status")
-        .lean();
-      if (!existing) {
-        throw new AppError("Order not found", 404);
+      if (!assigned) {
+        const existingQuery = Order.findById(oid).select(
+          "orderStatus delivery.status",
+        );
+        if (session) existingQuery.session(session);
+        const existing = await existingQuery.lean();
+        if (!existing) {
+          throw new AppError("Order not found", 404);
+        }
+        if (existing.delivery.status !== "none") {
+          throw new AppError("Order is already assigned for delivery", 409);
+        }
+        throw new AppError("Order is not ready for delivery assignment", 409);
       }
-      if (existing.delivery.status !== "none") {
-        throw new AppError("Order is already assigned for delivery", 409);
+
+      return assigned;
+    };
+
+    let assigned: any;
+    if (isCodWithCap) {
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async () => {
+          assigned = await performAssign(session);
+        });
+      } finally {
+        await session.endSession();
       }
-      throw new AppError("Order is not ready for delivery assignment", 409);
+    } else {
+      assigned = await performAssign();
     }
 
     return mapOrderResponse(assigned);
@@ -300,37 +352,41 @@ export const updateOrderDeliveryStatus = async (
           order.delivery.proofPhotoUrl = input.proofPhotoUrl.trim();
         }
         if (order.payment.method === "cod") {
+          const codAmountMinor = toMinorUnits(order.totals.grandTotal);
           order.delivery.codCashConfirmed = true;
           order.payment.status = "paid";
           order.payment.paidAt = now;
-          order.payment.codSettlementStatus = "unsettled";
+          order.payment.codSettlementStatus =
+            codAmountMinor > 0 ? "unsettled" : "settled";
 
-          const existingCodPayment = await Payment.findOne({
-            providerOrderId: `COD-${String(order._id)}`,
-          } as any)
-            .session(session)
-            .lean();
-          if (!existingCodPayment) {
-            const [codPayment] = await Payment.create(
-              [
-                {
-                  orderId: order._id,
-                  userId: order.userId,
-                  method: "cod",
-                  provider: "cod",
-                  providerOrderId: `COD-${String(order._id)}`,
-                  amountMinor: toMinorUnits(order.totals.grandTotal),
-                  currency: "EGP",
-                  status: "paid",
-                  paidAt: now,
-                  phoneNumber: order.buyerSnapshot.phone,
-                  webhookEventIds: [],
-                  rawResponseMeta: { codCashConfirmed: true },
-                },
-              ],
-              { session },
-            );
-            order.payment.paymentRecordId = codPayment._id;
+          if (codAmountMinor > 0) {
+            const existingCodPayment = await Payment.findOne({
+              providerOrderId: `COD-${String(order._id)}`,
+            } as any)
+              .session(session)
+              .lean();
+            if (!existingCodPayment) {
+              const [codPayment] = await Payment.create(
+                [
+                  {
+                    orderId: order._id,
+                    userId: order.userId,
+                    method: "cod",
+                    provider: "cod",
+                    providerOrderId: `COD-${String(order._id)}`,
+                    amountMinor: codAmountMinor,
+                    currency: "EGP",
+                    status: "paid",
+                    paidAt: now,
+                    phoneNumber: order.buyerSnapshot.phone,
+                    webhookEventIds: [],
+                    rawResponseMeta: { codCashConfirmed: true },
+                  },
+                ],
+                { session },
+              );
+              order.payment.paymentRecordId = codPayment._id;
+            }
           }
         }
 

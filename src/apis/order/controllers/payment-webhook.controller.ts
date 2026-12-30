@@ -3,10 +3,7 @@ import { NextFunction, Request, Response, RequestHandler } from "express";
 import environment from "../../../config/environment";
 import AppError from "../../../utils/app-error";
 import { handlePaymentWebhook } from "../services/handle-payment-webhook.service";
-import {
-  parseKashierWebhookPayload,
-  verifyKashierWebhookSignature,
-} from "../services/payment-gateway.service";
+import { verifyAndParseKashierWebhook } from "../services/payment-gateway.service";
 import { PaymentWebhookInput } from "../validations/payment-webhook.validation";
 
 /**
@@ -39,11 +36,7 @@ export const verifyPaymentWebhookSignature: RequestHandler = (
         throw new AppError("Invalid webhook payload", 400);
       }
 
-      const valid = verifyKashierWebhookSignature(rawParsed, kashierSig);
-      if (!valid) {
-        throw new AppError("Invalid webhook signature", 401);
-      }
-      req.body = parseKashierWebhookPayload(rawParsed);
+      req.body = verifyAndParseKashierWebhook(rawParsed, kashierSig);
       next();
       return;
     }

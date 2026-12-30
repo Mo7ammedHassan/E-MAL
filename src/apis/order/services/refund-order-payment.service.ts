@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import AppError from "../../../utils/app-error";
+import logger from "../../../utils/logger";
 import { toMinorUnits } from "../../../utils/money.util";
 import { mapOrderResponse } from "../../../utils/response-mappers";
 import Payment from "../models/payment.model";
@@ -13,6 +14,7 @@ export interface RefundOrderPaymentInput {
   orderId: string;
   actorId: string;
   reason?: string;
+  paymentId?: string;
 }
 
 const REFUND_LEASE_MS = 2 * 60 * 1000;
@@ -52,14 +54,23 @@ export const refundOrderPayment = async (input: RefundOrderPaymentInput) => {
     );
   }
 
-  const candidatePayment = preOrder.payment.paymentRecordId
-    ? await Payment.findById(preOrder.payment.paymentRecordId).select("_id").lean()
-    : await Payment.findOne({
+  const candidatePayment = input.paymentId
+    ? await Payment.findOne({
+        _id: toOrderObjectId(input.paymentId, "paymentId"),
         orderId: oid,
-        status: { $in: ["paid", "refund_pending"] },
       } as any)
         .select("_id")
-        .lean();
+        .lean()
+    : preOrder.payment.paymentRecordId
+      ? await Payment.findById(preOrder.payment.paymentRecordId)
+          .select("_id")
+          .lean()
+      : await Payment.findOne({
+          orderId: oid,
+          status: { $in: ["paid", "refund_pending"] },
+        } as any)
+          .select("_id")
+          .lean();
 
   if (!candidatePayment) {
     throw new AppError("Payment record not found for this order", 404);
@@ -67,6 +78,7 @@ export const refundOrderPayment = async (input: RefundOrderPaymentInput) => {
 
   const leaseNow = new Date();
   const leaseCutoff = new Date(leaseNow.getTime() - REFUND_LEASE_MS);
+  const idempotencyKey = `refund:${String(candidatePayment._id)}`;
   const claimedPayment = await Payment.findOneAndUpdate(
     {
       _id: candidatePayment._id,
@@ -81,6 +93,7 @@ export const refundOrderPayment = async (input: RefundOrderPaymentInput) => {
         status: "refund_pending",
         refundInProgress: true,
         refundAttemptedAt: leaseNow,
+        refundIdempotencyKey: idempotencyKey,
       },
       $inc: { __v: 1 },
     },
@@ -97,27 +110,80 @@ export const refundOrderPayment = async (input: RefundOrderPaymentInput) => {
   }
 
   // Phase 2: Call external payment gateway OUTSIDE any DB transaction.
+  // If a prior attempt already persisted `refundTransactionId`, skip the gateway call
+  // and resume directly at Phase 3 so retries are strictly idempotent.
   const amountMinor = toMinorUnits(preOrder.totals.grandTotal);
-  let refundResult;
-  try {
-    refundResult = await executeGatewayRefund({
-      provider: claimedPayment.provider,
-      providerOrderId: claimedPayment.providerOrderId,
-      transactionId: claimedPayment.transactionId,
-      amountMinor,
-      currency: claimedPayment.currency,
-      reason: input.reason,
-    });
-  } catch (err: any) {
-    // Only release the refund lease on definitive gateway/config failures (not timeouts).
-    const isTimeout = err?.name === "TimeoutError" || err?.name === "AbortError";
-    if (!isTimeout) {
-      await Payment.updateOne(
-        { _id: claimedPayment._id } as any,
-        { $set: { refundInProgress: false }, $inc: { __v: 1 } },
-      ).catch(() => {});
+  let refundResult: {
+    refundTransactionId: string;
+    rawResponseMeta?: Record<string, unknown>;
+  };
+  if (claimedPayment.refundTransactionId) {
+    refundResult = {
+      refundTransactionId: claimedPayment.refundTransactionId,
+      rawResponseMeta:
+        (claimedPayment.rawResponseMeta as any)?.refund || undefined,
+    };
+  } else {
+    try {
+      refundResult = await executeGatewayRefund({
+        provider: claimedPayment.provider,
+        providerOrderId: claimedPayment.providerOrderId,
+        transactionId: claimedPayment.transactionId,
+        amountMinor,
+        currency: claimedPayment.currency,
+        reason: input.reason,
+        idempotencyKey: claimedPayment.refundIdempotencyKey || idempotencyKey,
+      });
+    } catch (err: any) {
+      // Only release the refund lease on definitive gateway/config failures (not timeouts),
+      // fenced by `refundAttemptedAt: leaseNow` so a stale attempt never clears a newer lease.
+      const isTimeout = err?.name === "TimeoutError" || err?.name === "AbortError";
+      if (!isTimeout) {
+        await Payment.updateOne(
+          { _id: claimedPayment._id, refundAttemptedAt: leaseNow } as any,
+          { $set: { refundInProgress: false }, $inc: { __v: 1 } },
+        ).catch((releaseErr) => {
+          logger.error(
+            { err: releaseErr, paymentId: String(claimedPayment._id) },
+            "[Refund] Failed to release refund lease",
+          );
+        });
+      }
+      throw err;
     }
-    throw err;
+
+    // Durably persist gateway refundTransactionId BEFORE Phase 3 so any DB retry skips Phase 2.
+    const existingMeta =
+      claimedPayment.rawResponseMeta &&
+      typeof claimedPayment.rawResponseMeta === "object" &&
+      !Array.isArray(claimedPayment.rawResponseMeta)
+        ? claimedPayment.rawResponseMeta
+        : {};
+    try {
+      await Payment.updateOne(
+        { _id: claimedPayment._id, refundAttemptedAt: leaseNow } as any,
+        {
+          $set: {
+            refundTransactionId: refundResult.refundTransactionId,
+            rawResponseMeta: {
+              ...existingMeta,
+              refund: refundResult.rawResponseMeta,
+            },
+          },
+          $inc: { __v: 1 },
+        },
+      );
+    } catch (persistErr) {
+      logger.error(
+        {
+          err: persistErr,
+          paymentId: String(claimedPayment._id),
+          refundTransactionId: refundResult.refundTransactionId,
+        },
+        "[Refund] CRITICAL: failed to persist gateway refundTransactionId",
+      );
+      throw persistErr;
+    }
   }
 
   // Phase 3: Commit refunded status + reversing ledger entries atomically.
@@ -161,7 +227,9 @@ export const refundOrderPayment = async (input: RefundOrderPaymentInput) => {
 
       const now = new Date();
       order.payment.status = "refunded";
-      order.payment.paymentRecordId = payment._id;
+      if (!order.payment.paymentRecordId) {
+        order.payment.paymentRecordId = payment._id;
+      }
       appendOrderStatusHistory(
         order,
         order.orderStatus,

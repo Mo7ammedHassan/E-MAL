@@ -1,7 +1,11 @@
-import { ObjectId } from "mongoose";
+import mongoose, { ObjectId } from "mongoose";
+import environment from "../../../config/environment";
 import AppError from "../../../utils/app-error";
+import { toMinorUnits } from "../../../utils/money.util";
 import { mapOrderResponse } from "../../../utils/response-mappers";
 import User, { Role } from "../../auth/models/user.model";
+import Wallet from "../../wallet/models/wallet.model";
+import { getOrCreateRiderCodWallet } from "../../wallet/services/ledger.service";
 import { getOrderDocument, idsEqual, toOrderObjectId } from "./order-shared.service";
 import { appendOrderStatusHistory } from "./recompute-order-status.service";
 import {
@@ -118,22 +122,92 @@ export const reassignDeliveryOrder = async (
       String(adminId),
       "Delivery unassigned by admin",
     );
-  } else {
-    const targetRiderId = await ensureActiveFulfillmentRider(riderId);
-    if (order.payment.method === "cod") {
-      await assertRiderWithinCodCashCap(targetRiderId);
-    }
-    order.delivery.riderId = targetRiderId;
-    order.delivery.status = "assigned";
-    order.delivery.assignedAt = now;
-    order.delivery.collectedAt = undefined;
-    appendOrderStatusHistory(
-      order,
-      order.orderStatus,
-      String(adminId),
-      "Delivery reassigned by admin",
-    );
+    await order.save();
+    return mapOrderResponse(order.toObject());
   }
+
+  const targetRiderId = await ensureActiveFulfillmentRider(riderId);
+  const isCodWithCap =
+    order.payment.method === "cod" &&
+    environment.DELIVERY_MAX_COD_CASH_IN_HAND > 0;
+
+  if (isCodWithCap) {
+    // Pre-create rider COD wallet OUTSIDE the transaction to avoid concurrent E11000.
+    const riderWalletPre = await getOrCreateRiderCodWallet(targetRiderId);
+    let savedOrder: any;
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const txOrder = await getOrderDocument(orderId, session);
+        if (["cancelled", "delivered"].includes(txOrder.orderStatus)) {
+          throw new AppError(
+            `Cannot reassign delivery for ${txOrder.orderStatus} order`,
+            409,
+          );
+        }
+        if (!["assigned", "collecting"].includes(txOrder.delivery.status)) {
+          throw new AppError(
+            "Only assigned or collecting orders can be reassigned or unassigned",
+            409,
+          );
+        }
+        const txHasPickedUp = txOrder.stores.some(
+          (store) =>
+            store.storeFulfillmentStatus === "picked_up" ||
+            store.storeFulfillmentStatus === "delivered" ||
+            Boolean(store.handedOverAt),
+        );
+        if (txHasPickedUp) {
+          throw new AppError(
+            "Cannot reassign or unassign delivery after store bags have been picked up",
+            409,
+          );
+        }
+
+        await Wallet.findOneAndUpdate(
+          { _id: riderWalletPre._id } as any,
+          { $inc: { __v: 1 } },
+          { session },
+        );
+        const sameRider =
+          txOrder.delivery.riderId &&
+          idsEqual(txOrder.delivery.riderId, String(targetRiderId));
+        if (!sameRider) {
+          await assertRiderWithinCodCashCap(targetRiderId, {
+            additionalAmountMinor: toMinorUnits(txOrder.totals.grandTotal),
+            session,
+          });
+        }
+
+        txOrder.delivery.riderId = targetRiderId;
+        txOrder.delivery.status = "assigned";
+        txOrder.delivery.assignedAt = now;
+        txOrder.delivery.collectedAt = undefined;
+        appendOrderStatusHistory(
+          txOrder,
+          txOrder.orderStatus,
+          String(adminId),
+          "Delivery reassigned by admin",
+        );
+        await txOrder.save({ session });
+        savedOrder = txOrder.toObject();
+      });
+    } finally {
+      await session.endSession();
+    }
+    return mapOrderResponse(savedOrder);
+  }
+
+  order.delivery.riderId = targetRiderId;
+  order.delivery.status = "assigned";
+  order.delivery.assignedAt = now;
+  order.delivery.collectedAt = undefined;
+  appendOrderStatusHistory(
+    order,
+    order.orderStatus,
+    String(adminId),
+    "Delivery reassigned by admin",
+  );
 
   await order.save();
   return mapOrderResponse(order.toObject());

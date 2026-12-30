@@ -29,6 +29,7 @@ export interface ExecuteGatewayRefundInput {
   amountMinor: number;
   currency: string;
   reason?: string;
+  idempotencyKey?: string;
 }
 
 export interface ExecuteGatewayRefundResult {
@@ -109,15 +110,10 @@ export const createGatewayPaymentSession = (
   };
 };
 
-/**
- * Verifies Kashier webhook HMAC-SHA256 signature using `signatureKeys`
- * against `KASHIER_SECRET_KEY` (timing-safe comparison).
- * Enforces that critical payment fields are signed and blocks prototype keys.
- */
-export const verifyKashierWebhookSignature = (
+const getVerifiedKashierKeySet = (
   body: any,
   signatureHeader: string,
-): boolean => {
+): Set<string> | null => {
   const secret = environment.KASHIER_SECRET_KEY;
   if (!secret) {
     throw new AppError("Kashier webhook is not configured", 503);
@@ -135,7 +131,7 @@ export const verifyKashierWebhookSignature = (
     signatureKeys.length === 0 ||
     !/^[a-fA-F0-9]{64}$/.test(normalizedSig)
   ) {
-    return false;
+    return null;
   }
 
   const keySet = new Set<string>();
@@ -143,14 +139,14 @@ export const verifyKashierWebhookSignature = (
 
   for (const key of signatureKeys) {
     if (typeof key !== "string" || key.length === 0 || FORBIDDEN_KEYS.has(key)) {
-      return false;
+      return null;
     }
     if (!Object.prototype.hasOwnProperty.call(data, key)) {
-      return false;
+      return null;
     }
     const rawVal = data[key];
     if (typeof rawVal === "object" && rawVal !== null) {
-      return false;
+      return null;
     }
     keySet.add(key);
     const value = rawVal === undefined || rawVal === null ? "" : String(rawVal);
@@ -165,7 +161,7 @@ export const verifyKashierWebhookSignature = (
     !keySet.has("currency") ||
     !keySet.has("status")
   ) {
-    return false;
+    return null;
   }
 
   const expectedHex = crypto
@@ -176,10 +172,59 @@ export const verifyKashierWebhookSignature = (
   const expectedBuf = Buffer.from(expectedHex, "hex");
   const actualBuf = Buffer.from(normalizedSig, "hex");
 
-  return (
-    expectedBuf.length === actualBuf.length &&
-    crypto.timingSafeEqual(expectedBuf, actualBuf)
-  );
+  if (
+    expectedBuf.length !== actualBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, actualBuf)
+  ) {
+    return null;
+  }
+
+  return keySet;
+};
+
+/**
+ * Verifies Kashier webhook HMAC-SHA256 signature using `signatureKeys`
+ * against `KASHIER_SECRET_KEY` (timing-safe comparison).
+ * Enforces that critical payment fields are signed and blocks prototype keys.
+ */
+export const verifyKashierWebhookSignature = (
+  body: any,
+  signatureHeader: string,
+): boolean => getVerifiedKashierKeySet(body, signatureHeader) !== null;
+
+/**
+ * Verifies AND parses a Kashier webhook payload, binding every consumed
+ * identifier strictly to fields covered by the HMAC `signatureKeys`.
+ */
+export const verifyAndParseKashierWebhook = (
+  body: any,
+  signatureHeader: string,
+): PaymentWebhookInput => {
+  const keySet = getVerifiedKashierKeySet(body, signatureHeader);
+  if (!keySet) {
+    throw new AppError("Invalid webhook signature", 401);
+  }
+  const data = body.data;
+
+  // Reject unsigned order-reference or transactionId injection attempts.
+  if (
+    (Object.prototype.hasOwnProperty.call(data, "merchantOrderId") &&
+      data.merchantOrderId !== undefined &&
+      data.merchantOrderId !== null &&
+      !keySet.has("merchantOrderId")) ||
+    (Object.prototype.hasOwnProperty.call(data, "orderId") &&
+      data.orderId !== undefined &&
+      data.orderId !== null &&
+      !keySet.has("orderId")) ||
+    (Object.prototype.hasOwnProperty.call(data, "transactionId") &&
+      data.transactionId !== undefined &&
+      data.transactionId !== null &&
+      !keySet.has("transactionId"))
+  ) {
+    throw new AppError("Unsigned webhook identifier field", 401);
+  }
+
+  return parseKashierWebhookPayload(body, keySet);
 };
 
 /**
@@ -187,17 +232,27 @@ export const verifyKashierWebhookSignature = (
  * Derives `event` strictly from the HMAC-signed `data.status` field so an
  * unsigned top-level `body.event` can never override payment status.
  */
-export const parseKashierWebhookPayload = (body: any): PaymentWebhookInput => {
+export const parseKashierWebhookPayload = (
+  body: any,
+  signedKeys?: Set<string>,
+): PaymentWebhookInput => {
   const data = body?.data;
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     throw new AppError("Invalid Kashier webhook payload", 400);
   }
 
+  const canRead = (key: string) => !signedKeys || signedKeys.has(key);
   const signedStatus = String(data.status || "").trim().toUpperCase();
-  const providerOrderId = String(
-    data.merchantOrderId || data.orderId || "",
-  ).trim();
-  const transactionId = String(data.transactionId || "").trim() || undefined;
+  const signedMerchantOrderId = canRead("merchantOrderId")
+    ? String(data.merchantOrderId || "").trim()
+    : "";
+  const signedOrderId = canRead("orderId")
+    ? String(data.orderId || "").trim()
+    : "";
+  const providerOrderId = signedMerchantOrderId || signedOrderId;
+  const transactionId = canRead("transactionId")
+    ? String(data.transactionId || "").trim() || undefined
+    : undefined;
   const amount = Number(data.amount);
   const currency = String(data.currency || "").trim().toUpperCase();
 
@@ -261,6 +316,9 @@ export const executeGatewayRefund = async (
       headers: {
         Authorization: secret,
         "Content-Type": "application/json",
+        ...(input.idempotencyKey
+          ? { "Idempotency-Key": input.idempotencyKey }
+          : {}),
       },
       body: JSON.stringify({
         apiOperation: "REFUND",

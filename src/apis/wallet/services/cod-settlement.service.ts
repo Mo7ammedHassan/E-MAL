@@ -66,6 +66,10 @@ export const recordCodOrderDeliveryLiability = async (params: {
  */
 export const assertRiderWithinCodCashCap = async (
   riderId: mongoose.Types.ObjectId | string,
+  options?: {
+    additionalAmountMinor?: number;
+    session?: mongoose.ClientSession;
+  },
 ): Promise<void> => {
   const capEgp = environment.DELIVERY_MAX_COD_CASH_IN_HAND;
   if (capEgp <= 0) return;
@@ -75,32 +79,47 @@ export const assertRiderWithinCodCashCap = async (
       ? riderId
       : new mongoose.Types.ObjectId(String(riderId));
   const capMinor = toMinorUnits(capEgp);
+  const additionalMinor = Math.max(
+    0,
+    Math.round(options?.additionalAmountMinor ?? 0),
+  );
+  const session = options?.session;
+
+  const walletQuery = Wallet.findOne({ code: `RIDER_COD_${String(rid)}` } as any).select(
+    "availableBalance",
+  );
+  if (session) walletQuery.session(session);
+
+  const aggQuery = Order.aggregate([
+    {
+      $match: {
+        "payment.method": "cod",
+        "delivery.riderId": rid,
+        "delivery.status": { $in: ["assigned", "collecting", "on_the_way"] },
+        orderStatus: { $nin: ["cancelled", "delivered"] },
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        totalEgp: { $sum: "$totals.grandTotal" },
+      },
+    },
+  ]);
+  if (session) aggQuery.session(session);
 
   const [wallet, inFlightAgg] = await Promise.all([
-    Wallet.findOne({ code: `RIDER_COD_${String(rid)}` } as any)
-      .select("availableBalance")
-      .lean(),
-    Order.aggregate([
-      {
-        $match: {
-          "payment.method": "cod",
-          "delivery.riderId": rid,
-          "delivery.status": { $in: ["assigned", "collecting", "on_the_way"] },
-          orderStatus: { $nin: ["cancelled", "delivered"] },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalEgp: { $sum: "$totals.grandTotal" },
-        },
-      },
-    ]),
+    walletQuery.lean(),
+    aggQuery,
   ]);
 
   const deliveredCashMinor = wallet?.availableBalance ?? 0;
   const inFlightMinor = toMinorUnits(inFlightAgg[0]?.totalEgp ?? 0);
-  if (deliveredCashMinor + inFlightMinor >= capMinor) {
+  const exceedsCap =
+    additionalMinor > 0
+      ? deliveredCashMinor + inFlightMinor + additionalMinor > capMinor
+      : deliveredCashMinor + inFlightMinor >= capMinor;
+  if (exceedsCap) {
     throw new AppError(
       `Rider has reached the maximum unsettled/in-flight COD cash limit (${capEgp} EGP). Settle cash with accounting before accepting new COD orders.`,
       409,

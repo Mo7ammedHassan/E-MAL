@@ -34,15 +34,21 @@ export async function expireAbandonedOnlineOrders(
   olderThanMinutes: number = environment.UNPAID_ORDER_TIMEOUT_MINUTES,
 ): Promise<{ expiredCount: number; orderIds: string[] }> {
   const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
+  const timeoutFilter = {
+    $or: [
+      { waitingPaymentAt: { $lte: cutoff } },
+      { waitingPaymentAt: null, createdAt: { $lte: cutoff } },
+    ],
+  };
   const candidates = await Order.find({
     orderStatus: "waiting_payment",
     "payment.method": "online",
     "payment.status": { $in: ["pending", "failed"] },
     "delivery.status": "none",
-    createdAt: { $lte: cutoff },
+    ...timeoutFilter,
   } as any)
     .select("_id")
-    .sort({ createdAt: 1 })
+    .sort({ waitingPaymentAt: 1, createdAt: 1 })
     .limit(MAX_SWEEP_BATCH)
     .lean();
 
@@ -60,6 +66,7 @@ export async function expireAbandonedOnlineOrders(
           "payment.method": "online",
           "payment.status": { $in: ["pending", "failed"] },
           "delivery.status": "none",
+          ...timeoutFilter,
         } as any).session(session);
         if (!order) return;
 

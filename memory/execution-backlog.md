@@ -625,19 +625,19 @@ Cache metrics during benchmark: `backend=memory`, `hits=9231`, `misses=33`, `hit
 ## Batch 21 — Payment Webhooks, Late Capture Recovery, Unpaid Timeout, Refund Idempotency & COD Cap Concurrency
 
 ### Tasks
-- [ ] `[HIGH]` Bind Kashier webhook parsing strictly to HMAC-signed `signatureKeys` (`payment-gateway.service.ts`, `payment-webhook.controller.ts`): reject unsigned `merchantOrderId`, `orderId`, or `transactionId` fields and extract only signed values.
-- [ ] `[HIGH]` Recover late `payment.succeeded` webhooks for cancelled/already-paid orders (`handle-payment-webhook.service.ts`, `order-settlement.service.ts`): persist `transactionId` and `eventId`, mark payment `refund_pending`, record `external_clearing -> escrow` ledger hold, and reverse it cleanly on refund.
-- [ ] `[HIGH]` Add `waitingPaymentAt` on `Order` (`order.model.ts`, `recompute-order-status.service.ts`) and measure `expireAbandonedOnlineOrders` timeout from `waitingPaymentAt` instead of `createdAt` (`background-jobs.service.ts`).
-- [ ] `[HIGH]` Fix COD cash-in-hand cap bypass (`cod-settlement.service.ts`, `update-order-delivery-status.service.ts`, `delivery-actions.service.ts`): include candidate order `grandTotal` and serialize concurrent COD assignments inside a MongoDB transaction locking the rider's `RIDER_COD_<riderId>` wallet.
-- [ ] `[MEDIUM]` Verify `String(paymentDoc.orderId) === String(order._id)` on payment webhooks (`handle-payment-webhook.service.ts`) to prevent cross-order `orderId`/`providerOrderId` confusion.
-- [ ] `[MEDIUM]` Make gateway refunds idempotent across retries (`payment.model.ts`, `payment-gateway.service.ts`, `refund-order-payment.service.ts`): persist `refundIdempotencyKey` and durably save `refundTransactionId` immediately after Phase 2; skip Phase 2 if already recorded.
-- [ ] `[LOW]` Guard zero-total COD order delivery (`update-order-delivery-status.service.ts`): skip `Payment.create` when `grandTotal === 0` and mark `codSettlementStatus = "settled"`.
-- [ ] `[TEST]` Add `tests/batch21-financial-hardening.test.ts` covering all 7 fixes.
+- [x] `[HIGH]` Bind Kashier webhook parsing strictly to HMAC-signed `signatureKeys` (`payment-gateway.service.ts`, `payment-webhook.controller.ts`): reject unsigned `merchantOrderId`, `orderId`, or `transactionId` fields and extract only signed values (ignoring `null` optional fields).
+- [x] `[HIGH]` Recover late `payment.succeeded` webhooks for cancelled/already-paid orders (`handle-payment-webhook.service.ts`, `order-settlement.service.ts`): persist `transactionId` and `eventId`, mark payment `refund_pending`, record `external_clearing -> escrow` ledger hold, isolate secondary payments from primary `paymentRecordId`/`PaymentSplit`s, and reverse cleanly on refund.
+- [x] `[HIGH]` Add `waitingPaymentAt` on `Order` (`order.model.ts`, `recompute-order-status.service.ts`) and measure `expireAbandonedOnlineOrders` timeout from `waitingPaymentAt` instead of `createdAt` (`background-jobs.service.ts`).
+- [x] `[HIGH]` Fix COD cash-in-hand cap bypass (`cod-settlement.service.ts`, `update-order-delivery-status.service.ts`, `delivery-actions.service.ts`): include candidate order `grandTotal` and serialize concurrent COD assignments inside a MongoDB transaction locking the pre-created rider `RIDER_COD_<riderId>` wallet.
+- [x] `[MEDIUM]` Verify `String(paymentDoc.orderId) === String(order._id)` on payment webhooks (`handle-payment-webhook.service.ts`) to prevent cross-order `orderId`/`providerOrderId` confusion (and stop binding unknown `providerOrderId` to primary payment record).
+- [x] `[MEDIUM]` Make gateway refunds idempotent across retries (`payment.model.ts`, `payment-gateway.service.ts`, `refund-order-payment.service.ts`): persist `refundIdempotencyKey` and durably save `refundTransactionId` with fenced lease immediately after Phase 2; skip Phase 2 if already recorded.
+- [x] `[LOW]` Guard zero-total COD order delivery (`update-order-delivery-status.service.ts`): skip `Payment.create` when `grandTotal === 0` and mark `codSettlementStatus = "settled"`.
+- [x] `[TEST]` Add `tests/batch21-financial-hardening.test.ts` covering all 7 fixes.
 
 ### Done / Verify
-- [ ] Independent read-only review subagent findings fixed.
-- [ ] `npx tsc --noEmit`, `npm run build`, and relevant tests pass with `0` errors.
-- [ ] Clean `git commit` created.
+- [x] Independent read-only review subagent findings fixed (secondary payment isolation & refund path, fenced lease release & non-silent `refundTransactionId` persistence, pre-created rider COD wallet avoiding `E11000`, in-tx re-read of `grandTotal`, same-rider reassign cap fix, `null` optional webhook fields, clearing `waitingPaymentAt`).
+- [x] `npx tsc --noEmit`, `npm run build`, and relevant tests pass with `0` errors (`5/5` test files, `18/18` tests).
+- [x] Clean `git commit` created.
 
 ---
 

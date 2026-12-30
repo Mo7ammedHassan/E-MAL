@@ -26,6 +26,7 @@ export interface IPayment {
   providerOrderId: string;
   transactionId?: string;
   refundTransactionId?: string;
+  refundIdempotencyKey?: string;
   checkoutUrl?: string;
   phoneNumber?: string;
   /** Positive integer minor units (piasters). */
@@ -75,6 +76,10 @@ const PaymentSchema = new Schema<IPayment>(
       trim: true,
     },
     refundTransactionId: {
+      type: String,
+      trim: true,
+    },
+    refundIdempotencyKey: {
       type: String,
       trim: true,
     },

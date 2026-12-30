@@ -150,6 +150,7 @@ export interface IOrder {
   payment: IOrderPayment;
   delivery: IOrderDelivery;
   totals: IOrderTotals;
+  waitingPaymentAt?: Date;
   cancelledAt?: Date;
   statusHistory: IOrderStatusHistoryEntry[];
   createdAt: Date;
@@ -509,6 +510,9 @@ const OrderSchema = new Schema<IOrder>(
       type: TotalsSchema,
       required: true,
     },
+    waitingPaymentAt: {
+      type: Date,
+    },
     cancelledAt: {
       type: Date,
     },
@@ -570,6 +574,7 @@ OrderSchema.index({ userId: 1, createdAt: -1, _id: -1 });
 OrderSchema.index({ "stores.storeId": 1, createdAt: -1, _id: -1 });
 OrderSchema.index({ "stores.storeId": 1, orderStatus: 1, createdAt: -1, _id: -1 });
 OrderSchema.index({ orderStatus: 1, createdAt: -1, _id: -1 });
+OrderSchema.index({ orderStatus: 1, waitingPaymentAt: 1 });
 OrderSchema.index({ orderStatus: 1, "delivery.status": 1, createdAt: -1, _id: -1 });
 OrderSchema.index({ "delivery.riderId": 1, "delivery.status": 1 });
 OrderSchema.index({ "delivery.riderId": 1, orderStatus: 1, createdAt: -1, _id: -1 });

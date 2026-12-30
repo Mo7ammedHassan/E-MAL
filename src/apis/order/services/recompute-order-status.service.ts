@@ -87,6 +87,7 @@ export const applyDerivedOrderStatus = (
     payment: IOrder["payment"];
     delivery: IOrder["delivery"];
     orderStatus: OrderStatus;
+    waitingPaymentAt?: Date;
     statusHistory?: IOrderStatusHistoryEntry[];
   },
   actorId?: mongoose.Types.ObjectId | mongoose.ObjectId | string,
@@ -95,6 +96,14 @@ export const applyDerivedOrderStatus = (
   const previousStatus = order.orderStatus;
   const nextStatus = deriveOrderStatus(order);
   order.orderStatus = nextStatus;
+
+  if (nextStatus === "waiting_payment") {
+    if (previousStatus !== "waiting_payment" || !order.waitingPaymentAt) {
+      order.waitingPaymentAt = new Date();
+    }
+  } else if (order.waitingPaymentAt !== undefined) {
+    order.waitingPaymentAt = undefined;
+  }
 
   const isEmptyHistory =
     !Array.isArray(order.statusHistory) || order.statusHistory.length === 0;
