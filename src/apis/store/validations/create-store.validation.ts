@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import z from "zod";
+import { safeHttpUrlSchema } from "../../../utils/url-validation.util";
 
 export const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
 export const TIME_HH_MM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -51,12 +52,7 @@ export const createStoreSchema = z.object({
     .max(1, "Commission rate cannot exceed 1")
     .optional(),
 
-  logo: z
-    .string()
-    .trim()
-    .min(1, "Invalid logo")
-    .max(500, "Invalid logo")
-    .optional(),
+  logo: safeHttpUrlSchema("logo", 500).optional(),
 
   openingTime: z
     .string()
@@ -113,12 +109,7 @@ export const updateStoreSchema = z
       .nullable()
       .optional(),
 
-    logo: z
-      .string()
-      .trim()
-      .min(1, "Invalid logo")
-      .max(500, "Invalid logo")
-      .optional(),
+    logo: safeHttpUrlSchema("logo", 500).optional(),
 
     openingTime: z
       .string()

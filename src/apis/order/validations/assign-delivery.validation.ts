@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { safeHttpUrlSchema } from "../../../utils/url-validation.util";
 
 const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
 
@@ -26,19 +27,7 @@ export const deliverDeliverySchema = z
       .regex(/^\d{6}$/, "Confirmation code must be a 6-digit number")
       .optional(),
     codCashReceived: z.boolean().optional(),
-    proofPhotoUrl: z
-      .string()
-      .trim()
-      .max(500, "Proof photo URL is too long")
-      .refine((val) => {
-        try {
-          const parsed = new URL(val);
-          return parsed.protocol === "http:" || parsed.protocol === "https:";
-        } catch {
-          return false;
-        }
-      }, "proofPhotoUrl must be a valid http(s) URL")
-      .optional(),
+    proofPhotoUrl: safeHttpUrlSchema("proofPhotoUrl", 500).optional(),
     adminOverrideReason: z
       .string()
       .trim()

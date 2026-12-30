@@ -674,3 +674,19 @@ Cache metrics during benchmark: `backend=memory`, `hits=9231`, `misses=33`, `hit
 - [x] Independent read-only review subagent findings fixed (probe-safe `/ready` limiter window, per-issue/total message truncation + `validate-params`, `/ready` reconnect cache guard, test route URL fix).
 - [x] `npx tsc --noEmit`, `npm run build`, and entire `npm test` suite pass with `0` errors (**22/22 test files, 79/79 tests**).
 - [x] Clean `git commit` created.
+
+---
+
+## Batch 24 — Full-Surface Rate Limiting, NoSQL Operator Guard, Image URL/Size & Stored-XSS Hardening, Zero-CVE `nodemailer`
+
+### Tasks
+- [x] `[SECURITY]` Add rate limiting (`limiterMax`) to every remaining router in `API_ROUTERS` (`src/app.ts`: `/health`, `/categories`, `/store`, `/cart`, `/wishlist`, `/products`, `/addresses`, `/notifications`).
+- [x] `[SECURITY]` Add global NoSQL operator & prototype-pollution key guard (`src/middlewares/nosql-sanitize.middleware.ts`, mounted in `src/app.ts`), Express 5 safe (`req.query` read-only + bracketed flat-key check + `POST /payments/webhook` body bypass before HMAC).
+- [x] `[SECURITY]` Add strict HTTP(S) URL validator & length bounds (`src/utils/url-validation.util.ts`, rejecting embedded `user:pass@` credentials) across product/variant `imageUrl`/`images`, store `logo`, and delivery `proofPhotoUrl` (blocking `javascript:`, `data:`, `vbscript:`, `file:`, and oversized inline base64 data URIs).
+- [x] `[SECURITY]` Upgrade `nodemailer` to `11.4.1` (`npm audit` -> **0 vulnerabilities** across prod & dev), update `type Transporter`, and add defensive recipient length/whitespace check in `email.service.ts`.
+- [x] `[TEST]` Add `tests/batch24-security-hardening.test.ts` and regenerate `swagger/e-mall.openapi.json`.
+
+### Done / Verify
+- [x] Independent read-only review subagent findings fixed (embedded credential rejection in `safeHttpUrlSchema`, bracketed Express 5 `simple` query key check, `POST /payments/webhook` body bypass before HMAC, `to.trim().length === 0` guard, accurate test assertions).
+- [x] `npx tsc --noEmit`, `npm run build`, `npm audit` (**0 vulnerabilities**), and full `npm test` suite pass with `0` errors (**23/23 test files, 84/84 tests**).
+- [x] Clean `git commit` created.

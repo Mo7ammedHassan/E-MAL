@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 import environment from "../../../config/environment";
 import jobQueue from "../../../services/job-queue.service";
 
@@ -11,9 +11,9 @@ export interface SentEmailRecord {
 
 export const sentEmailsInTest: SentEmailRecord[] = [];
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 
-function getTransporter(): nodemailer.Transporter {
+function getTransporter(): Transporter {
   if (!transporter) {
     transporter = nodemailer.createTransport({
       service: environment.EMAIL_HOST,
@@ -38,6 +38,10 @@ export async function sendEmail({
   html,
   text,
 }: SentEmailRecord) {
+  if (typeof to !== "string" || to.trim().length === 0 || to.length > 254) {
+    throw new Error("Invalid recipient email address");
+  }
+
   if (environment.NODE_ENV === "test") {
     sentEmailsInTest.push({ to, subject, html, text });
     return;

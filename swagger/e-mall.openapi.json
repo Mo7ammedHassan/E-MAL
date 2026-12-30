@@ -4755,6 +4755,7 @@
                   },
                   "proofPhotoUrl": {
                     "type": "string",
+                    "minLength": 1,
                     "maxLength": 500
                   },
                   "adminOverrideReason": {
@@ -10231,13 +10232,17 @@
                           "type": "boolean"
                         },
                         "imageUrl": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
                         },
                         "images": {
                           "maxItems": 20,
                           "type": "array",
                           "items": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
                           }
                         },
                         "isDefault": {
@@ -10278,7 +10283,9 @@
                     "maxItems": 20,
                     "type": "array",
                     "items": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
                     }
                   },
                   "tags": {
@@ -10668,13 +10675,17 @@
                           "type": "boolean"
                         },
                         "imageUrl": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
                         },
                         "images": {
                           "maxItems": 20,
                           "type": "array",
                           "items": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1000
                           }
                         },
                         "isDefault": {
@@ -10738,13 +10749,17 @@
                         "type": "boolean"
                       },
                       "imageUrl": {
-                        "type": "string"
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
                       },
                       "images": {
                         "maxItems": 20,
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
                         }
                       },
                       "isDefault": {
@@ -10784,7 +10799,9 @@
                     "maxItems": 20,
                     "type": "array",
                     "items": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
                     }
                   },
                   "tags": {

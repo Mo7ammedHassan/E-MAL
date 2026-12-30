@@ -7,6 +7,7 @@ import environment from "./config/environment";
 import corsOptions from "./config/cors-options";
 import connectDB from "./db-connect";
 import xss from "./middlewares/xss";
+import nosqlSanitize from "./middlewares/nosql-sanitize.middleware";
 import helmet from "helmet";
 import logger, { httpLogger } from "./utils/logger";
 import cacheService from "./services/cache.service";
@@ -70,9 +71,16 @@ app.use(
   }),
 );
 app.use(cookieParser());
+app.use(nosqlSanitize);
 app.use(xss);
 export const API_ROUTERS = [
-  { prefix: "/health", tag: "Health", router: healthRouter },
+  {
+    prefix: "/health",
+    tag: "Health",
+    limiterMax: 120,
+    limiterWindowMs: 60_000,
+    router: healthRouter,
+  },
   {
     prefix: "/ready",
     tag: "Health",
@@ -82,12 +90,32 @@ export const API_ROUTERS = [
   },
   { prefix: "/auth", tag: "Auth", router: authRouter },
   { prefix: "/user", tag: "User", router: userRouter },
-  { prefix: "/categories", tag: "Categories", router: categoryRouter },
-  { prefix: "/store", tag: "Store", router: storeRouter },
-  { prefix: "/cart", tag: "Cart", router: cartRouter },
-  { prefix: "/wishlist", tag: "Wishlist", router: wishRouter },
-  { prefix: "/products", tag: "Products", router: productRouter },
-  { prefix: "/addresses", tag: "Addresses", router: addressRouter },
+  {
+    prefix: "/categories",
+    tag: "Categories",
+    limiterMax: 300,
+    router: categoryRouter,
+  },
+  { prefix: "/store", tag: "Store", limiterMax: 180, router: storeRouter },
+  { prefix: "/cart", tag: "Cart", limiterMax: 180, router: cartRouter },
+  {
+    prefix: "/wishlist",
+    tag: "Wishlist",
+    limiterMax: 180,
+    router: wishRouter,
+  },
+  {
+    prefix: "/products",
+    tag: "Products",
+    limiterMax: 300,
+    router: productRouter,
+  },
+  {
+    prefix: "/addresses",
+    tag: "Addresses",
+    limiterMax: 120,
+    router: addressRouter,
+  },
   {
     prefix: "/orders",
     tag: "Orders",
@@ -121,7 +149,12 @@ export const API_ROUTERS = [
   },
   { prefix: "/ratings", tag: "Ratings", limiterMax: 60, router: ratingRouter },
   { prefix: "/reports", tag: "Reports", limiterMax: 60, router: reportRouter },
-  { prefix: "/notifications", tag: "Notifications", router: notificationRouter },
+  {
+    prefix: "/notifications",
+    tag: "Notifications",
+    limiterMax: 180,
+    router: notificationRouter,
+  },
 ] as const;
 
 for (const entry of API_ROUTERS) {

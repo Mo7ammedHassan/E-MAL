@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { safeHttpUrlSchema } from "../../../../utils/url-validation.util";
 
 const OBJECT_ID_HEX_REGEX = /^[a-fA-F0-9]{24}$/;
 
@@ -30,8 +31,11 @@ const variantShape = {
     .min(0, "Stock cannot be negative")
     .optional(),
   trackInventory: z.boolean().optional(),
-  imageUrl: z.string().optional(),
-  images: z.array(z.string()).max(20, "A variant can have at most 20 images").optional(),
+  imageUrl: safeHttpUrlSchema("imageUrl", 1000).optional(),
+  images: z
+    .array(safeHttpUrlSchema("image URL", 1000))
+    .max(20, "A variant can have at most 20 images")
+    .optional(),
   isDefault: z.boolean().optional(),
   attributes: z
     .array(attributeSchema)
@@ -104,7 +108,10 @@ export const createStoreProductSchema = z.object({
     .min(1)
     .max(50, "A product can have at most 50 variants"),
   defaultVariantId: z.string().optional(),
-  images: z.array(z.string()).max(20, "A product can have at most 20 images").optional(),
+  images: z
+    .array(safeHttpUrlSchema("image URL", 1000))
+    .max(20, "A product can have at most 20 images")
+    .optional(),
   tags: z.array(z.string()).max(30, "A product can have at most 30 tags").optional(),
 });
 
@@ -127,7 +134,10 @@ export const updateStoreProductSchema = z.object({
     .optional(),
   addVariant: createStoreProductVariantSchema.optional(),
   defaultVariantId: z.string().optional(),
-  images: z.array(z.string()).max(20, "A product can have at most 20 images").optional(),
+  images: z
+    .array(safeHttpUrlSchema("image URL", 1000))
+    .max(20, "A product can have at most 20 images")
+    .optional(),
   tags: z.array(z.string()).max(30, "A product can have at most 30 tags").optional(),
   isActive: z.boolean().optional(),
 });
