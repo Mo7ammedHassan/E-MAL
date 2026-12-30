@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Mall Interactive API Flow Canvas (115 APIs)</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --toolbar-h: 64px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    /* Top Toolbar */
+    .toolbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: var(--toolbar-h);
+      background: #0f172a;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 16px;
+      z-index: 40;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.25);
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      padding-left: 12px;
+      border-left: 1px solid rgba(255,255,255,0.16);
+      white-space: nowrap;
+    }
+    .brand strong { font-size: 15px; font-weight: 800; }
+    .brand span { font-size: 11px; color: #94a3b8; }
+
+    .search-wrap {
+      position: relative;
+      width: 240px;
+    }
+    .search-wrap input {
+      width: 100%;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #fff;
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: 13px;
+      outline: none;
+    }
+    .search-wrap input::placeholder { color: #cbd5e1; }
+    .search-wrap input:focus { border-color: #60a5fa; background: rgba(255,255,255,0.18); }
+
+    .filters {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
+    .fbtn {
+      background: rgba(255,255,255,0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+    .fbtn:hover { background: rgba(255,255,255,0.18); }
+    .fbtn.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+    .fbtn.core.active { background: #059669; border-color: #34d399; }
+
+    .zoom-controls {
+      margin-right: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .zbtn {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .zbtn:hover { background: rgba(255,255,255,0.22); }
+    #zoomLabel {
+      min-width: 52px;
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #93c5fd;
+      direction: ltr;
+    }
+
+    /* Viewport & Infinite Canvas */
+    #viewport {
+      position: fixed;
+      top: var(--toolbar-h);
+      left: 0; right: 0; bottom: 0;
+      overflow: hidden;
+      cursor: grab;
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1.25px, transparent 1.25px);
+      background-size: 24px 24px;
+      direction: ltr;
+    }
+    #viewport.dragging { cursor: grabbing; }
+
+    #world {
+      position: absolute;
+      top: 0; left: 0;
+      width: 4250px;
+      height: 2979px;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    /* Swimlanes */
+    .lane {
+      position: absolute;
+      left: 40px;
+      width: 4170px;
+      border-radius: 18px;
+      border: 2px solid;
+      overflow: hidden;
+      transition: opacity 0.2s;
+    }
+    .lane-header {
+      position: absolute;
+      top: 0; left: 0; bottom: 0;
+      width: 195px;
+      padding: 20px 16px;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: right;
+      direction: rtl;
+      gap: 8px;
+    }
+    .lane-header h2 { font-size: 19px; font-weight: 900; line-height: 1.3; }
+    .lane-header p { font-size: 12.5px; opacity: 0.92; line-height: 1.45; }
+
+    /* Edges SVG */
+    #edgesSvg {
+      position: absolute;
+      top: 0; left: 0;
+      width: 4250px;
+      height: 2979px;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .edge-path {
+      fill: none;
+      stroke-linecap: round;
+      transition: opacity 0.18s, stroke-width 0.18s;
+    }
+    .edge-label-bg {
+      fill: #ffffff;
+      stroke-width: 1;
+      rx: 6;
+      ry: 6;
+    }
+    .edge-label {
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      text-anchor: middle;
+      dominant-baseline: middle;
+      direction: rtl;
+    }
+
+    /* Nodes */
+    .node {
+      position: absolute;
+      background: #ffffff;
+      border: 2px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 12px 13px;
+      box-shadow: 0 8px 20px rgba(15,23,42,0.08);
+      direction: rtl;
+      text-align: right;
+      cursor: pointer;
+      transition: transform 0.12s, box-shadow 0.12s, opacity 0.18s, border-color 0.18s;
+      z-index: 5;
+    }
+    .node:hover {
+      box-shadow: 0 14px 30px rgba(15,23,42,0.16);
+      z-index: 15;
+    }
+    .node.selected {
+      box-shadow: 0 0 0 4px rgba(37,99,235,0.28), 0 16px 36px rgba(15,23,42,0.2);
+      z-index: 20;
+    }
+    .node.dimmed { opacity: 0.18; }
+    .edge-group.dimmed { opacity: 0.08; }
+
+    .node-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 7px;
+      padding-bottom: 6px;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+    .step-badge {
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .node-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.25;
+    }
+    .ops {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-bottom: 7px;
+      direction: ltr;
+    }
+    .op-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 10.6px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 2px 6px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .method {
+      font-size: 9.2px;
+      font-weight: 900;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #fff;
+      flex-shrink: 0;
+      min-width: 44px;
+      text-align: center;
+    }
+    .m-GET { background: #2563eb; }
+    .m-POST { background: #059669; }
+    .m-PATCH { background: #d97706; }
+    .m-DELETE { background: #dc2626; }
+    .op-path { color: #0f172a; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+
+    .meta {
+      font-size: 10.9px;
+      line-height: 1.42;
+      color: #334155;
+      margin-top: 3px;
+    }
+    .meta b { color: #0f172a; }
+    .meta.out b { color: #0f766e; }
+
+    /* Inspector Drawer */
+    #drawer {
+      position: fixed;
+      top: var(--toolbar-h);
+      right: 0;
+      bottom: 0;
+      width: 430px;
+      max-width: 92vw;
+      background: #ffffff;
+      border-left: 2px solid #cbd5e1;
+      box-shadow: -12px 0 36px rgba(15,23,42,0.16);
+      z-index: 50;
+      transform: translateX(102%);
+      transition: transform 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      direction: rtl;
+    }
+    #drawer.open { transform: translateX(0); }
+    .drawer-head {
+      padding: 16px 18px;
+      color: #fff;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .drawer-head h3 { font-size: 18px; font-weight: 800; }
+    .drawer-head p { font-size: 12px; opacity: 0.9; margin-top: 3px; }
+    .close-btn {
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: #fff;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .drawer-body {
+      padding: 16px 18px 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .summary-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ep-card {
+      border: 1.5px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ep-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      direction: ltr;
+    }
+    .ep-sig {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      font-weight: 800;
+      word-break: break-all;
+    }
+    .copy-btn {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .ep-title { font-size: 13px; font-weight: 800; color: #0f172a; direction: ltr; text-align: left; }
+    .ep-desc { font-size: 12px; color: #475569; direction: ltr; text-align: left; line-height: 1.45; }
+    .kv { font-size: 11.6px; color: #334155; }
+    .kv code {
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: Consolas, monospace;
+      direction: ltr;
+      display: inline-block;
+      margin: 1px;
+    }
+
+    /* Minimap */
+    #minimap {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      width: 240px;
+      height: 138px;
+      background: rgba(255,255,255,0.94);
+      border: 1.5px solid #94a3b8;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(15,23,42,0.16);
+      z-index: 35;
+      overflow: hidden;
+      cursor: pointer;
+      direction: ltr;
+    }
+    #minimapRect {
+      position: absolute;
+      border: 2px solid #2563eb;
+      background: rgba(37,99,235,0.14);
+      pointer-events: none;
+    }
+
+    /* Hint Pill */
+    #hint {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      background: rgba(15,23,42,0.88);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      z-index: 35;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="brand">
+      <strong>E-Mall API Flow Canvas</strong>
+      <span>115 عملية · 96 مسار · شبه Draw.io</span>
+    </div>
+    <div class="search-wrap">
+      <input id="searchInput" type="search" placeholder="ابحث عن API أو كلمة (مثل orders, otp)..." />
+    </div>
+    <div class="filters">
+      <button class="fbtn active" data-filter="all">الكل</button>
+      <button class="fbtn" data-filter="admin">السوبر أدمن</button>
+      <button class="fbtn" data-filter="merchant">التاجر</button>
+      <button class="fbtn" data-filter="customer">المستخدم</button>
+      <button class="fbtn" data-filter="rider">المندوب</button>
+      <button class="fbtn" data-filter="finance">الدفع والمحاسبة</button>
+      <button class="fbtn core" data-filter="core">مسار الطلب الأساسي</button>
+    </div>
+    <div class="zoom-controls">
+      <button class="zbtn" id="btnFit" title="عرض الكل">Fit All</button>
+      <button class="zbtn" id="btnReset" title="حجم طبيعي 100%">100%</button>
+      <button class="zbtn" id="btnZoomOut" title="تصغير">−</button>
+      <span id="zoomLabel">100%</span>
+      <button class="zbtn" id="btnZoomIn" title="تكبير">+</button>
+    </div>
+  </div>
+
+  <div id="viewport">
+    <div id="world">
+      <div id="lanesLayer"></div>
+      <svg id="edgesSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="nodesLayer"></div>
+    </div>
+  </div>
+
+  <aside id="drawer">
+    <div class="drawer-head" id="drawerHead">
+      <div>
+        <h3 id="drawerTitle">تفاصيل المرحلة</h3>
+        <p id="drawerSub"></p>
+      </div>
+      <button class="close-btn" id="drawerClose" title="إغلاق">×</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <div id="minimap" title="اضغط للتنقل السريع">
+    <svg id="minimapSvg" width="240" height="138" viewBox="0 0 4250 2979"></svg>
+    <div id="minimapRect"></div>
+  </div>
+
+  <div id="hint">اسحب للتحريك · عجلة الماوس للتكبير/التصغير · اضغط على أي مربع لعرض تفاصيل الـ APIs</div>
+
+  <script>
+    const DATA = {"canvasW":4250,"canvasH":2979,"lanes":[{"id":"admin","title":"السوبر أدمن (Super Admin)","subtitle":"إدارة المول، التفعيل، العمولات، البلاغات، المراقبة","color":"#7c3aed","bg":"#faf5ff","bd":"#ddd6fe","y":70,"h":410},{"id":"merchant","title":"التاجر / صاحب المتجر (Merchant)","subtitle":"المنتجات، المخزون، لوحة طلبات المتجر المعزولة، المحفظة، السحب","color":"#059669","bg":"#f0fdf4","bd":"#a7f3d0","y":552,"h":420},{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},{"id":"rider","title":"مندوب التوصيل (Fulfillment Rider)","subtitle":"قائمة التوصيل، إسناد، تجميع شنطة كل متجر، شحن، تسليم بـ OTP","color":"#d97706","bg":"#fffbeb","bd":"#fde68a","y":2065,"h":340},{"id":"finance","title":"الدفع والمحاسبة (Payments & Accounting)","subtitle":"Webhook موقّع، Escrow، Refund، تسوية COD، Payouts، دفتر القيود","color":"#0f766e","bg":"#f0fdfa","bd":"#99f6e4","y":2477,"h":390}],"nodes":[{"id":"adm_cats","lane":"admin","step":"1","x":270,"y":140,"w":340,"title":"إدارة التصنيفات والعمولات","what":"الأدمن ينشئ ويعدّل التصنيفات ويحدد نسبة عمولة لكل تصنيف، ويفحص الاستخدام أو يستبدل تصنيف بأمان قبل الحذف.","input":"Role: ADMIN | name, parentId?, commissionRate?, replacementCategoryId","output":"200/201 تصنيف محدّث أو نقل كل المتاجر/المنتجات تلقائياً","ops":["POST /categories","PATCH /categories/{id}","GET /categories/{id}/usage","POST /categories/{id}/replace","DELETE /categories/{id}"],"laneMeta":{"id":"admin","title":"السوبر أدمن (Super Admin)","subtitle":"إدارة المول، التفعيل، العمولات، البلاغات، المراقبة","color":"#7c3aed","bg":"#faf5ff","bd":"#ddd6fe","y":70,"h":410},"endpoints":[{"key":"POST /categories","method":"POST","path":"/categories","tag":"Categories","summary":"Create Category","description":"Admin only. Creates a new category with optional parentId and category-level commissionRate override.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["name","parentId","commissionRate"],"bodyRequired":["name"],"bodySchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":100},"parentId":{"type":"string"},"commissionRate":{"type":"number","minimum":0,"maximum":1}},"required":["name"]},"requestBodyRequired":true,"statuses":["201","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /categories/{id}","method":"PATCH","path":"/categories/{id}","tag":"Categories","summary":"Update Category","description":"Admin only. Updates category name, parentId (with cycle protection), or commissionRate override.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":["name","parentId","commissionRate"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":100},"parentId":{"type":"string"},"commissionRate":{"anyOf":[{"type":"number","minimum":0,"maximum":1},{"type":"null"}]}}},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /categories/{id}/usage","method":"GET","path":"/categories/{id}/usage","tag":"Categories","summary":"Get Category Usage","description":"Admin only. Returns counts of products, stores, and child categories referencing this category.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /categories/{id}/replace","method":"POST","path":"/categories/{id}/replace","tag":"Categories","summary":"Replace Category","description":"Admin only. Atomically migrates stores, products, and subcategories to replacementCategoryId, then deletes the old category.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":["replacementCategoryId","reason"],"bodyRequired":["replacementCategoryId"],"bodySchema":{"type":"object","properties":{"replacementCategoryId":{"type":"string"},"reason":{"type":"string","maxLength":500}},"required":["replacementCategoryId"]},"requestBodyRequired":true,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"DELETE /categories/{id}","method":"DELETE","path":"/categories/{id}","tag":"Categories","summary":"Delete Category","description":"Admin only. Deletes an unused category. Fails with 400 if linked to stores, products, or subcategories.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":298},{"id":"adm_stores","lane":"admin","step":"1-2","x":700,"y":140,"w":340,"title":"إنشاء المتاجر وتفعيلها وحذفها","what":"يفتح المتجر لمستخدم نشط (يترقّى تلقائياً لـ owner وتُنشأ محفظته). المتجر يبدأ موقوفاً حتى يفعّله الأدمن.","input":"Role: ADMIN | name, email, categoryId|Name, floor?, commissionRate?, active?","output":"201 متجر جديد (isActive: false) | 200 قائمة كل المتاجر | حذف آمن","core":true,"ops":["POST /store","GET /store/admin","DELETE /store/{storeId}/manage/delete"],"laneMeta":{"id":"admin","title":"السوبر أدمن (Super Admin)","subtitle":"إدارة المول، التفعيل، العمولات، البلاغات، المراقبة","color":"#7c3aed","bg":"#faf5ff","bd":"#ddd6fe","y":70,"h":410},"endpoints":[{"key":"POST /store","method":"POST","path":"/store","tag":"Store","summary":"Create Store","description":"Admin only. Creates a store assigned to an active user (promotes regular user to owner) and initializes its wallet.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["name","email","categoryName","categoryId","authorizedBrand","floor","commissionRate","logo","openingTime","closingTime"],"bodyRequired":["name","email"],"bodySchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":100},"email":{"type":"string","format":"email","pattern":"^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"categoryName":{"type":"string","minLength":1,"maxLength":100},"categoryId":{"type":"string"},"authorizedBrand":{"type":"string","minLength":1,"maxLength":100},"floor":{"type":"string","minLength":1,"maxLength":30},"commissionRate":{"type":"number","minimum":0,"maximum":1},"logo":{"type":"string","minLength":1,"maxLength":500},"openingTime":{"type":"string","pattern":"^([01]\\d|2[0-3]):[0-5]\\d$"},"closingTime":{"type":"string","pattern":"^([01]\\d|2[0-3]):[0-5]\\d$"}},"required":["name","email"]},"requestBodyRequired":true,"statuses":["201","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /store/admin","method":"GET","path":"/store/admin","tag":"Store","summary":"List All Stores (Admin)","description":"Admin only. Lists both active and inactive stores with optional active and floor filters.","pathParams":[],"queryParams":["page","limit","floor","active"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"DELETE /store/{storeId}/manage/delete","method":"DELETE","path":"/store/{storeId}/manage/delete","tag":"Store","summary":"Delete Store","description":"Admin only. Soft-deletes a store and cascades safely if it has no blocking orders, payouts, or unsettled balances.","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":246},{"id":"adm_health","lane":"admin","step":"مراقبة","x":1130,"y":140,"w":300,"title":"فحوصات السيرفر والحالة","what":"مراقبة حياة السيرفر وجاهزية MongoDB والكاش والـ queue (تعطي 503 وقت الإغلاق الآمن).","input":"Public | بدون مدخلات","output":"200 ok / ready | 503 shutting_down / not_ready","ops":["GET /health","GET /ready"],"laneMeta":{"id":"admin","title":"السوبر أدمن (Super Admin)","subtitle":"إدارة المول، التفعيل، العمولات، البلاغات، المراقبة","color":"#7c3aed","bg":"#faf5ff","bd":"#ddd6fe","y":70,"h":410},"endpoints":[{"key":"GET /health","method":"GET","path":"/health","tag":"Health","summary":"Health Check (Liveness)","description":"Public liveness probe. Returns 200 ok while running and 503 shutting_down during graceful shutdown.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","503"],"security":[],"hasCsv":false},{"key":"GET /ready","method":"GET","path":"/ready","tag":"Health","summary":"Readiness Check","description":"Public readiness probe checking MongoDB ping (2s timeout), cache backend, and job queue mode. Returns 503 if shutting down or MongoDB is unreachable.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","503"],"security":[],"hasCsv":false}],"h":220},{"id":"adm_reassign","lane":"admin","step":"5","x":2050,"y":140,"w":310,"title":"إعادة إسناد المندوب","what":"الأدمن ينقل الطلب لمندوب آخر أو يفك إسناده — مسموح فقط قبل استلام أي شنطة متجر.","input":"Role: ADMIN | Path: orderId | Body: riderId (أو null)","output":"200 تحديث المندوب | 409 بعد الاستلام أو التسليم","ops":["PATCH /delivery/orders/{orderId}/reassign"],"laneMeta":{"id":"admin","title":"السوبر أدمن (Super Admin)","subtitle":"إدارة المول، التفعيل، العمولات، البلاغات، المراقبة","color":"#7c3aed","bg":"#faf5ff","bd":"#ddd6fe","y":70,"h":410},"endpoints":[{"key":"PATCH /delivery/orders/{orderId}/reassign","method":"PATCH","path":"/delivery/orders/{orderId}/reassign","tag":"Delivery","summary":"Reassign Delivery Order","description":"Admin only. Reassigns or unassigns a rider before any store bag has been picked up or delivered.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":["riderId"],"bodyRequired":["riderId"],"bodySchema":{"type":"object","properties":{"riderId":{"anyOf":[{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},{"type":"null"}]}},"required":["riderId"]},"requestBodyRequired":true,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":194},{"id":"adm_reports","lane":"admin","step":"6","x":2770,"y":140,"w":330,"title":"مراجعة طابور البلاغات","what":"الأدمن يراجع بلاغات المستخدمين على المتاجر/المنتجات ويحوّلها إلى reviewing أو resolved أو dismissed.","input":"Role: ADMIN | Query: status?, targetType? | Body: status, resolutionNote?","output":"200 قائمة البلاغات / تحديث حالة البلاغ","ops":["GET /reports/admin","PATCH /reports/admin/{id}"],"laneMeta":{"id":"admin","title":"السوبر أدمن (Super Admin)","subtitle":"إدارة المول، التفعيل، العمولات، البلاغات، المراقبة","color":"#7c3aed","bg":"#faf5ff","bd":"#ddd6fe","y":70,"h":410},"endpoints":[{"key":"GET /reports/admin","method":"GET","path":"/reports/admin","tag":"Reports","summary":"List Reports Queue","description":"Admin only. Lists moderation reports with optional status and targetType filters.","pathParams":[],"queryParams":["page","limit","status","targetType"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /reports/admin/{id}","method":"PATCH","path":"/reports/admin/{id}","tag":"Reports","summary":"Review Report","description":"Admin only. Moves a report to reviewing, resolved, or dismissed with an optional resolution note.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":["status","resolutionNote"],"bodyRequired":["status"],"bodySchema":{"type":"object","properties":{"status":{"type":"string","enum":["reviewing","resolved","dismissed"]},"resolutionNote":{"type":"string","maxLength":1000}},"required":["status"]},"requestBodyRequired":true,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":220},{"id":"adm_wallets","lane":"admin","step":"6","x":3200,"y":140,"w":310,"title":"محافظ المنصة والتوازن","what":"يعرض حسابات Escrow وإيرادات المنصة مع فحص توازن دفتر القيد المزدوج (Invariant).","input":"Role: ADMIN / ACCOUNTING | بدون مدخلات","output":"200 أرصدة المنصة + ledgerInvariant.isBalanced","ops":["GET /wallets/platform"],"laneMeta":{"id":"admin","title":"السوبر أدمن (Super Admin)","subtitle":"إدارة المول، التفعيل، العمولات، البلاغات، المراقبة","color":"#7c3aed","bg":"#faf5ff","bd":"#ddd6fe","y":70,"h":410},"endpoints":[{"key":"GET /wallets/platform","method":"GET","path":"/wallets/platform","tag":"Wallets","summary":"Get Platform Wallets","description":"Admin or Accounting. Returns platform escrow, revenue wallets, and global double-entry ledger balance invariant check.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false}],"h":194},{"id":"mer_settings","lane":"merchant","step":"2","x":700,"y":622,"w":340,"title":"بيانات المتجر وإعداداته","what":"التاجر يجلب متجره ويعدّل اسمه، الشعار، المواعيد، والدور (الأدمن فقط يعدّل isActive وcommissionRate).","input":"Role: OWNER / ADMIN | Path: storeId | Body: name?, floor?, openingTime?, isActive?","output":"200 تفاصيل وإعدادات المتجر المحدّثة","core":true,"ops":["GET /store/my-store","PATCH /store/{storeId}/manage/settings"],"laneMeta":{"id":"merchant","title":"التاجر / صاحب المتجر (Merchant)","subtitle":"المنتجات، المخزون، لوحة طلبات المتجر المعزولة، المحفظة، السحب","color":"#059669","bg":"#f0fdf4","bd":"#a7f3d0","y":552,"h":420},"endpoints":[{"key":"GET /store/my-store","method":"GET","path":"/store/my-store","tag":"Store","summary":"Get My Store","description":"Store Owner or Admin. Returns the store owned by the currently authenticated user.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /store/{storeId}/manage/settings","method":"PATCH","path":"/store/{storeId}/manage/settings","tag":"Store","summary":"Update Store Settings","description":"Store Owner or Admin. Updates store details, hours, and floor (only Admin can change isActive or commissionRate).","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":["name","categoryId","authorizedBrand","floor","commissionRate","logo","openingTime","closingTime","isActive"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":100},"categoryId":{"type":"string"},"authorizedBrand":{"type":"string","minLength":1,"maxLength":100},"floor":{"type":"string","minLength":1,"maxLength":30},"commissionRate":{"anyOf":[{"type":"number","minimum":0,"maximum":1},{"type":"null"}]},"logo":{"type":"string","minLength":1,"maxLength":500},"openingTime":{"type":"string","pattern":"^([01]\\d|2[0-3]):[0-5]\\d$"},"closingTime":{"type":"string","pattern":"^([01]\\d|2[0-3]):[0-5]\\d$"},"isActive":{"type":"boolean"}},"additionalProperties":false},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":220},{"id":"mer_products","lane":"merchant","step":"2","x":1130,"y":622,"w":350,"title":"إدارة المنتجات والـ Variants","what":"إضافة/تعديل/حذف منتجات التاجر بنسخها (مقاس/لون)، الأسعار، العروض، والمخزون (حتى 5 تصنيفات للمنتج).","input":"Role: OWNER / ADMIN | Path: storeId, productId | Body: name, categoryId, variants[]","output":"201 منتج جديد | 200 قائمة/تفاصيل/تحديث/حذف + إبطال الكاش","core":true,"ops":["GET /store/{storeId}/manage/products","POST /store/{storeId}/manage/products","GET /store/{storeId}/manage/products/{productId}","PATCH /store/{storeId}/manage/products/{productId}","DELETE /store/{storeId}/manage/products/{productId}"],"laneMeta":{"id":"merchant","title":"التاجر / صاحب المتجر (Merchant)","subtitle":"المنتجات، المخزون، لوحة طلبات المتجر المعزولة، المحفظة، السحب","color":"#059669","bg":"#f0fdf4","bd":"#a7f3d0","y":552,"h":420},"endpoints":[{"key":"GET /store/{storeId}/manage/products","method":"GET","path":"/store/{storeId}/manage/products","tag":"Store","summary":"Manage: List Products","description":"Store Owner or Admin. Lists all store products (including inactive ones) with search, isActive, and pagination.","pathParams":["storeId"],"queryParams":["page","limit","search","isActive"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /store/{storeId}/manage/products","method":"POST","path":"/store/{storeId}/manage/products","tag":"Store","summary":"Manage: Create Product","description":"Store Owner or Admin. Creates a new product with variants, pricing, optional sale window, and stock tracking.","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":["name","slug","description","brand","categoryId","categoryIds","basePrice","variants","defaultVariantId","images","tags"],"bodyRequired":["name","categoryId","variants"],"bodySchema":{"type":"object","properties":{"name":{"type":"string","minLength":1},"slug":{"type":"string","minLength":1},"description":{"type":"string"},"brand":{"type":"string"},"categoryId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"categoryIds":{"maxItems":5,"type":"array","items":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"}},"basePrice":{"type":"number","minimum":0},"variants":{"minItems":1,"type":"array","items":{"type":"object","properties":{"sku":{"type":"string","minLength":1},"price":{"type":"number","minimum":0},"salePrice":{"type":"number","minimum":0},"saleStartAt":{},"saleEndAt":{},"stock":{"type":"integer","minimum":0,"maximum":9007199254740991},"trackInventory":{"type":"boolean"},"imageUrl":{"type":"string"},"images":{"type":"array","items":{"type":"string"}},"isDefault":{"type":"boolean"},"attributes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","minLength":1},"value":{"type":"string","minLength":1}},"required":["name","value"]}}},"required":["sku","price"]}},"defaultVariantId":{"type":"string"},"images":{"type":"array","items":{"type":"string"}},"tags":{"type":"array","items":{"type":"string"}}},"required":["name","categoryId","variants"]},"requestBodyRequired":true,"statuses":["201","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /store/{storeId}/manage/products/{productId}","method":"GET","path":"/store/{storeId}/manage/products/{productId}","tag":"Store","summary":"Manage: Get Product","description":"Store Owner or Admin. Returns full product management details including inactive products and stock counts.","pathParams":["storeId","productId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /store/{storeId}/manage/products/{productId}","method":"PATCH","path":"/store/{storeId}/manage/products/{productId}","tag":"Store","summary":"Manage: Update Product","description":"Store Owner or Admin. Updates product fields, categories, existing variants, or appends a new variant via addVariant.","pathParams":["storeId","productId"],"queryParams":[],"headerParams":[],"bodyProps":["name","description","brand","categoryId","categoryIds","basePrice","variants","addVariant","defaultVariantId","images","tags","isActive"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"name":{"type":"string","minLength":1},"description":{"type":"string"},"brand":{"type":"string"},"categoryId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"categoryIds":{"maxItems":5,"type":"array","items":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"}},"basePrice":{"type":"number","minimum":0},"variants":{"type":"array","items":{"type":"object","properties":{"sku":{"type":"string","minLength":1},"price":{"type":"number","minimum":0},"salePrice":{"type":"number","minimum":0},"saleStartAt":{},"saleEndAt":{},"stock":{"type":"integer","minimum":0,"maximum":9007199254740991},"trackInventory":{"type":"boolean"},"imageUrl":{"type":"string"},"images":{"type":"array","items":{"type":"string"}},"isDefault":{"type":"boolean"},"attributes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","minLength":1},"value":{"type":"string","minLength":1}},"required":["name","value"]}},"_id":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"}},"required":["sku","price"]}},"addVariant":{"type":"object","properties":{"sku":{"type":"string","minLength":1},"price":{"type":"number","minimum":0},"salePrice":{"type":"number","minimum":0},"saleStartAt":{},"saleEndAt":{},"stock":{"type":"integer","minimum":0,"maximum":9007199254740991},"trackInventory":{"type":"boolean"},"imageUrl":{"type":"string"},"images":{"type":"array","items":{"type":"string"}},"isDefault":{"type":"boolean"},"attributes":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string","minLength":1},"value":{"type":"string","minLength":1}},"required":["name","value"]}}},"required":["sku","price"]},"defaultVariantId":{"type":"string"},"images":{"type":"array","items":{"type":"string"}},"tags":{"type":"array","items":{"type":"string"}},"isActive":{"type":"boolean"}}},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"DELETE /store/{storeId}/manage/products/{productId}","method":"DELETE","path":"/store/{storeId}/manage/products/{productId}","tag":"Store","summary":"Manage: Delete Product","description":"Store Owner or Admin. Soft-deletes/removes a product from the store catalog and invalidates product caches.","pathParams":["storeId","productId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":298},{"id":"mer_orders_ws","lane":"merchant","step":"4","x":1580,"y":622,"w":370,"title":"لوحة طلبات المتجر (معزولة تماماً)","what":"يعرض شريحة المتجر فقط بـ تبويبات منفصلة (new, in_progress, ready_for_pickup, waiting_customer, completed, cancelled, issues) وعدّادات $facet.","input":"Role: OWNER / ADMIN | Path: storeId, orderId | Query: view?, page, limit","output":"200 قائمة/عدّادات/تفاصيل بدون بيانات العميل أو المتاجر التانية","core":true,"ops":["GET /store/{storeId}/manage/orders","GET /store/{storeId}/manage/orders/counts","GET /store/{storeId}/manage/orders/{orderId}"],"laneMeta":{"id":"merchant","title":"التاجر / صاحب المتجر (Merchant)","subtitle":"المنتجات، المخزون، لوحة طلبات المتجر المعزولة، المحفظة، السحب","color":"#059669","bg":"#f0fdf4","bd":"#a7f3d0","y":552,"h":420},"endpoints":[{"key":"GET /store/{storeId}/manage/orders","method":"GET","path":"/store/{storeId}/manage/orders","tag":"Store","summary":"Manage: List Orders","description":"Store Owner or Admin. Lists store-isolated order slices filtered by workspace view (new, in_progress, ready_for_pickup, waiting_customer, completed, cancelled, issues).","pathParams":["storeId"],"queryParams":["page","limit","view"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /store/{storeId}/manage/orders/counts","method":"GET","path":"/store/{storeId}/manage/orders/counts","tag":"Store","summary":"Manage: Order Counts","description":"Store Owner or Admin. Returns live badge counts for every store order workspace view using a single $facet query.","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /store/{storeId}/manage/orders/{orderId}","method":"GET","path":"/store/{storeId}/manage/orders/{orderId}","tag":"Store","summary":"Manage: Get Order","description":"Store Owner or Admin. Returns only this store's slice and safe operational flags, stripping buyer PII and other stores.","pathParams":["storeId","orderId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":246},{"id":"mer_order_act","lane":"merchant","step":"4","x":2050,"y":622,"w":350,"title":"قرار التاجر في الطلب","what":"ينقل الطلب preparing ← ready، أو يرفضه مع السبب/القطع الناقصة. ممنوع التعديل بعد الإلغاء أو استلام المندوب.","input":"Role: OWNER / ADMIN | Path: storeId, orderId | Body: status, rejectionReason?, missingItems?","output":"200 تحديث حالة الشريحة + إشعار العميل تلقائياً","core":true,"ops":["PATCH /store/{storeId}/manage/orders/{orderId}"],"laneMeta":{"id":"merchant","title":"التاجر / صاحب المتجر (Merchant)","subtitle":"المنتجات، المخزون، لوحة طلبات المتجر المعزولة، المحفظة، السحب","color":"#059669","bg":"#f0fdf4","bd":"#a7f3d0","y":552,"h":420},"endpoints":[{"key":"PATCH /store/{storeId}/manage/orders/{orderId}","method":"PATCH","path":"/store/{storeId}/manage/orders/{orderId}","tag":"Store","summary":"Manage: Update Order Status","description":"Store Owner or Admin. Moves the store slice to preparing, ready, or rejected (with reason/missingItems). Blocked after cancel or bag pickup.","pathParams":["storeId","orderId"],"queryParams":[],"headerParams":[],"bodyProps":["status","rejectionReason","missingItems"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"status":{"type":"string","enum":["preparing","ready","rejected"]},"rejectionReason":{"type":"string","minLength":1,"maxLength":500},"missingItems":{"minItems":1,"type":"array","items":{"type":"object","properties":{"orderItemId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"reason":{"type":"string","minLength":1,"maxLength":300}},"required":["orderItemId","reason"]}}}},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":194},{"id":"mer_dashboard","lane":"merchant","step":"6","x":2500,"y":622,"w":300,"title":"لوحة إحصائيات المتجر","what":"إحصائيات سريعة (مكاشّة 60s) تشمل الطلبات، المنتجات، الإيرادات، والأكثر مبيعاً.","input":"Role: OWNER / ADMIN | Path: storeId","output":"200 KPIs المتجر والأكثر مبيعاً","ops":["GET /store/{storeId}/manage/dashboard"],"laneMeta":{"id":"merchant","title":"التاجر / صاحب المتجر (Merchant)","subtitle":"المنتجات، المخزون، لوحة طلبات المتجر المعزولة، المحفظة، السحب","color":"#059669","bg":"#f0fdf4","bd":"#a7f3d0","y":552,"h":420},"endpoints":[{"key":"GET /store/{storeId}/manage/dashboard","method":"GET","path":"/store/{storeId}/manage/dashboard","tag":"Store","summary":"Get Store Dashboard","description":"Store Owner or Admin, cached. Returns store KPIs including orders, products, revenue, and best-selling items.","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":194},{"id":"mer_wallet","lane":"merchant","step":"6","x":2880,"y":622,"w":340,"title":"محفظة المتجر والقيود والانقسامات","what":"يعرض الرصيد المعلّق/المتاح/المحجوز، سجل الحركات غير القابل للتعديل، وتفاصيل العمولة والصافي لكل طلب.","input":"Role: OWNER / ACCOUNTING / ADMIN | Path: storeId | Query: page, limit","output":"200 ملخص المحفظة + transactions + payment splits","ops":["GET /store/{storeId}/manage/wallet","GET /store/{storeId}/manage/wallet/transactions","GET /store/{storeId}/manage/wallet/splits"],"laneMeta":{"id":"merchant","title":"التاجر / صاحب المتجر (Merchant)","subtitle":"المنتجات، المخزون، لوحة طلبات المتجر المعزولة، المحفظة، السحب","color":"#059669","bg":"#f0fdf4","bd":"#a7f3d0","y":552,"h":420},"endpoints":[{"key":"GET /store/{storeId}/manage/wallet","method":"GET","path":"/store/{storeId}/manage/wallet","tag":"Store","summary":"Manage: Get Store Wallet","description":"Store Owner, Accounting, or Admin. Returns pending, available, and locked balance buckets for the store wallet.","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /store/{storeId}/manage/wallet/transactions","method":"GET","path":"/store/{storeId}/manage/wallet/transactions","tag":"Store","summary":"Manage: Wallet Transactions","description":"Store Owner, Accounting, or Admin. Returns paginated immutable ledger entries affecting this store wallet.","pathParams":["storeId"],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /store/{storeId}/manage/wallet/splits","method":"GET","path":"/store/{storeId}/manage/wallet/splits","tag":"Store","summary":"Manage: Payment Splits","description":"Store Owner, Accounting, or Admin. Returns per-order gross, commission, and net payout split snapshots for the store.","pathParams":["storeId"],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":246},{"id":"mer_payout_methods","lane":"merchant","step":"6","x":3300,"y":622,"w":350,"title":"وسائل السحب (Bank / Wallets)","what":"التاجر يضيف ويدير حساب بنكي أو محفظة (Vodafone/Etisalat/Orange). تُعرض مقنّعة (Masked).","input":"Role: OWNER / ADMIN (+قراءة ACCOUNTING) | type, accountName, accountReference","output":"201/200 قائمة أو حفظ وسيلة سحب مقنّعة","ops":["GET /store/{storeId}/manage/payout-methods","POST /store/{storeId}/manage/payout-methods","PATCH /store/{storeId}/manage/payout-methods/{methodId}","DELETE /store/{storeId}/manage/payout-methods/{methodId}"],"laneMeta":{"id":"merchant","title":"التاجر / صاحب المتجر (Merchant)","subtitle":"المنتجات، المخزون، لوحة طلبات المتجر المعزولة، المحفظة، السحب","color":"#059669","bg":"#f0fdf4","bd":"#a7f3d0","y":552,"h":420},"endpoints":[{"key":"GET /store/{storeId}/manage/payout-methods","method":"GET","path":"/store/{storeId}/manage/payout-methods","tag":"Store","summary":"Manage: List Payout Methods","description":"Store Owner, Accounting, or Admin. Returns masked bank and mobile-wallet payout destinations configured for the store.","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /store/{storeId}/manage/payout-methods","method":"POST","path":"/store/{storeId}/manage/payout-methods","tag":"Store","summary":"Manage: Add Payout Method","description":"Store Owner or Admin. Adds a BANK, VODAFONE, ETISALAT, or ORANGE payout destination.","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":["type","accountName","accountReference","isDefault"],"bodyRequired":["type","accountName","accountReference"],"bodySchema":{"type":"object","properties":{"type":{"type":"string","enum":["BANK","VODAFONE","ETISALAT","ORANGE"]},"accountName":{"type":"string","minLength":2,"maxLength":100},"accountReference":{"type":"string","minLength":1,"maxLength":64},"isDefault":{"type":"boolean"}},"required":["type","accountName","accountReference"],"additionalProperties":false},"requestBodyRequired":true,"statuses":["201","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /store/{storeId}/manage/payout-methods/{methodId}","method":"PATCH","path":"/store/{storeId}/manage/payout-methods/{methodId}","tag":"Store","summary":"Manage: Update Payout Method","description":"Store Owner or Admin. Updates account name, reference, active state, or default flag on a store payout method.","pathParams":["storeId","methodId"],"queryParams":[],"headerParams":[],"bodyProps":["accountName","accountReference","isDefault","isActive"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"accountName":{"type":"string","minLength":2,"maxLength":100},"accountReference":{"type":"string","minLength":1,"maxLength":64},"isDefault":{"type":"boolean"},"isActive":{"type":"boolean"}},"additionalProperties":false},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"DELETE /store/{storeId}/manage/payout-methods/{methodId}","method":"DELETE","path":"/store/{storeId}/manage/payout-methods/{methodId}","tag":"Store","summary":"Manage: Delete Payout Method","description":"Store Owner or Admin. Removes/deactivates a saved store payout method.","pathParams":["storeId","methodId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":272},{"id":"mer_payout_req","lane":"merchant","step":"6","x":3730,"y":622,"w":330,"title":"طلب سحب أرباح (Payout)","what":"يطلب التاجر سحب مبلغ من الرصيد المتاح ← يُحجز المبلغ فوراً في lockedBalance لحين مراجعة المحاسبة.","input":"Role: OWNER / ADMIN | Path: storeId | Body: payoutMethodId, amount, note?","output":"201 طلب pending + قفل الرصيد | 200 سجل السحوبات","ops":["POST /store/{storeId}/manage/payouts","GET /store/{storeId}/manage/payouts"],"laneMeta":{"id":"merchant","title":"التاجر / صاحب المتجر (Merchant)","subtitle":"المنتجات، المخزون، لوحة طلبات المتجر المعزولة، المحفظة، السحب","color":"#059669","bg":"#f0fdf4","bd":"#a7f3d0","y":552,"h":420},"endpoints":[{"key":"POST /store/{storeId}/manage/payouts","method":"POST","path":"/store/{storeId}/manage/payouts","tag":"Store","summary":"Manage: Request Payout","description":"Store Owner or Admin. Requests a withdrawal from the store available balance and locks funds until approved, rejected, or paid.","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":["payoutMethodId","amount","note"],"bodyRequired":["payoutMethodId","amount"],"bodySchema":{"type":"object","properties":{"payoutMethodId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"amount":{"type":"number","minimum":1,"maximum":1000000},"note":{"type":"string","maxLength":500}},"required":["payoutMethodId","amount"],"additionalProperties":false},"requestBodyRequired":true,"statuses":["201","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /store/{storeId}/manage/payouts","method":"GET","path":"/store/{storeId}/manage/payouts","tag":"Store","summary":"Manage: List Payouts","description":"Store Owner, Accounting, or Admin. Lists withdrawal requests submitted for this store.","pathParams":["storeId"],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":220},{"id":"cus_guest","lane":"customer","step":"3.1","x":270,"y":1109,"w":310,"title":"جلسة الضيف (Guest)","what":"يبدأ التسوق بدون حساب عبر توكن guestSession يُرسل في x-guest-session أو الكوكي.","input":"Public | بدون مدخلات","output":"201 guestToken + Cookie guestSession","ops":["POST /auth/guest"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"POST /auth/guest","method":"POST","path":"/auth/guest","tag":"Auth","summary":"Create Guest Session","description":"Public. Creates an anonymous guest shopping session and returns a guestToken (also set in the guestSession cookie) for cart and wishlist.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["201","400","409"],"security":[],"hasCsv":false}],"h":194},{"id":"cus_auth","lane":"customer","step":"3.1","x":650,"y":1109,"w":360,"title":"الحساب، الدخول، والتوكنات","what":"تسجيل حساب جديد (مع سلة ومفضلة)، دخول، تجديد التوكن مع كشف إعادة الاستخدام، تسجيل خروج، ودمج الضيف.","input":"email, password, name?, phoneNumber? | Header: x-guest-session?","output":"201/200 JWT accessToken + HttpOnly refreshToken cookie","core":true,"ops":["POST /auth/register","POST /auth/login","POST /auth/refresh","POST /auth/logout","POST /auth/guest/merge"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"POST /auth/register","method":"POST","path":"/auth/register","tag":"Auth","summary":"Register Account","description":"Public. Creates a new customer account with empty cart and wishlist, sets refreshToken cookie, and optionally merges an x-guest-session.","pathParams":[],"queryParams":[],"headerParams":["x-guest-session"],"bodyProps":["name","email","password","phoneNumber"],"bodyRequired":["name","email","password"],"bodySchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":100},"email":{"type":"string","format":"email","pattern":"^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"password":{"type":"string","minLength":8,"maxLength":128,"allOf":[{"pattern":"[a-zA-Z]"},{"pattern":"[0-9]"},{"pattern":"[^a-zA-Z0-9]"}]},"phoneNumber":{"type":"string","pattern":"^01\\d{9}$"}},"required":["name","email","password"]},"requestBodyRequired":true,"statuses":["201","400","409"],"security":[],"hasCsv":false},{"key":"POST /auth/login","method":"POST","path":"/auth/login","tag":"Auth","summary":"Login","description":"Public. Authenticates a user with email and password, issues a short-lived JWT access token and refreshToken cookie, and optionally merges a guest session.","pathParams":[],"queryParams":[],"headerParams":["x-guest-session"],"bodyProps":["email","password"],"bodyRequired":["email","password"],"bodySchema":{"type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"password":{"type":"string","minLength":8,"maxLength":128}},"required":["email","password"]},"requestBodyRequired":true,"statuses":["200","400","409"],"security":[],"hasCsv":false},{"key":"POST /auth/refresh","method":"POST","path":"/auth/refresh","tag":"Auth","summary":"Refresh Access Token","description":"Uses the HttpOnly refreshToken cookie to atomically rotate the session and return a fresh access token. Detects refresh token reuse.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","409"],"security":["refreshCookie"],"hasCsv":false},{"key":"POST /auth/logout","method":"POST","path":"/auth/logout","tag":"Auth","summary":"Logout","description":"Revokes the current refresh session if present and clears the refreshToken cookie. Safe and idempotent even without a valid cookie.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","409"],"security":["refreshCookie"],"hasCsv":false},{"key":"POST /auth/guest/merge","method":"POST","path":"/auth/guest/merge","tag":"Auth","summary":"Merge Guest Session","description":"Authenticated user. Merges items from a guest cart and wishlist (via x-guest-session header, body, or cookie) into the user account.","pathParams":[],"queryParams":[],"headerParams":["x-guest-session"],"bodyProps":["guestToken"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"guestToken":{"type":"string","minLength":16,"maxLength":256}}},"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false}],"h":298},{"id":"cus_security","lane":"customer","step":"3.2","x":650,"y":1451,"w":360,"title":"تأكيد الإيميل/الهاتف والباسورد","what":"إرسال وتأكيد كود الإيميل (إلزامي قبل الشراء)، كود الهاتف SMS/WhatsApp، نسيان/إعادة/تغيير كلمة المرور.","input":"email, verifyCode (6 digits), channel?, oldPassword/newPassword, token(64-hex)","output":"200 تفعيل الإيميل/الهاتف أو تدوير الجلسات بعد تغيير الباسورد","ops":["POST /auth/send-code-email-verification","PATCH /auth/email-verification","POST /auth/send-phone-verification","PATCH /auth/phone-verification","POST /auth/forgot-password","POST /auth/reset-password/{token}","POST /user/change-password"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"POST /auth/send-code-email-verification","method":"POST","path":"/auth/send-code-email-verification","tag":"Auth","summary":"Send Email OTP","description":"Public. Queues a 6-digit email verification OTP with cooldown and resend limits. Returns generic 200 to prevent email enumeration.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["email"],"bodyRequired":["email"],"bodySchema":{"type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"}},"required":["email"]},"requestBodyRequired":true,"statuses":["200","400","409"],"security":[],"hasCsv":false},{"key":"PATCH /auth/email-verification","method":"PATCH","path":"/auth/email-verification","tag":"Auth","summary":"Verify Email OTP","description":"Public. Confirms a user email address using the 6-digit verifyCode sent by email.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["email","verifyCode"],"bodyRequired":["email","verifyCode"],"bodySchema":{"type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"verifyCode":{"type":"string","minLength":6,"maxLength":6,"pattern":"^\\d+$"}},"required":["email","verifyCode"]},"requestBodyRequired":true,"statuses":["200","400","409"],"security":[],"hasCsv":false},{"key":"POST /auth/send-phone-verification","method":"POST","path":"/auth/send-phone-verification","tag":"Auth","summary":"Send Phone OTP","description":"Authenticated user. Sends a 6-digit phone verification OTP via SMS or WhatsApp (defaults to sms if body is omitted).","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["channel"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"channel":{"default":"sms","type":"string","enum":["sms","whatsapp"]}}},"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /auth/phone-verification","method":"PATCH","path":"/auth/phone-verification","tag":"Auth","summary":"Verify Phone OTP","description":"Authenticated user. Marks the account phone number as verified using the 6-digit verifyCode.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["verifyCode"],"bodyRequired":["verifyCode"],"bodySchema":{"type":"object","properties":{"verifyCode":{"type":"string","pattern":"^\\d{6}$"}},"required":["verifyCode"]},"requestBodyRequired":true,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /auth/forgot-password","method":"POST","path":"/auth/forgot-password","tag":"Auth","summary":"Forgot Password","description":"Public. Queues a password reset link email for valid accounts. Always returns 200 to prevent email enumeration.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["email"],"bodyRequired":["email"],"bodySchema":{"type":"object","properties":{"email":{"type":"string","format":"email","pattern":"^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"}},"required":["email"]},"requestBodyRequired":true,"statuses":["200","400","409"],"security":[],"hasCsv":false},{"key":"POST /auth/reset-password/{token}","method":"POST","path":"/auth/reset-password/{token}","tag":"Auth","summary":"Reset Password","description":"Public. Resets the user password using a valid 64-hex reset token and revokes active sessions.","pathParams":["token"],"queryParams":[],"headerParams":[],"bodyProps":["newPassword","confirmPassword"],"bodyRequired":["newPassword","confirmPassword"],"bodySchema":{"type":"object","properties":{"newPassword":{"type":"string","minLength":8,"maxLength":128,"allOf":[{"pattern":"[a-zA-Z]"},{"pattern":"[0-9]"},{"pattern":"[^a-zA-Z0-9]"}]},"confirmPassword":{"type":"string","minLength":8,"maxLength":128,"allOf":[{"pattern":"[a-zA-Z]"},{"pattern":"[0-9]"},{"pattern":"[^a-zA-Z0-9]"}]}},"required":["newPassword","confirmPassword"]},"requestBodyRequired":true,"statuses":["200","400","404","409"],"security":[],"hasCsv":false},{"key":"POST /user/change-password","method":"POST","path":"/user/change-password","tag":"User","summary":"Change Password","description":"Authenticated user. Changes password after verifying oldPassword, revokes all old sessions, and issues fresh tokens.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["oldPassword","newPassword","confirmNewPassword"],"bodyRequired":["oldPassword","newPassword","confirmNewPassword"],"bodySchema":{"type":"object","properties":{"oldPassword":{"type":"string","minLength":1,"maxLength":128},"newPassword":{"type":"string","minLength":8,"maxLength":128,"allOf":[{"pattern":"[a-zA-Z]"},{"pattern":"[0-9]"},{"pattern":"[^a-zA-Z0-9]"}]},"confirmNewPassword":{"type":"string","minLength":8,"maxLength":128,"allOf":[{"pattern":"[a-zA-Z]"},{"pattern":"[0-9]"},{"pattern":"[^a-zA-Z0-9]"}]}},"required":["oldPassword","newPassword","confirmNewPassword"]},"requestBodyRequired":true,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false}],"h":360},{"id":"cus_browse","lane":"customer","step":"3.3","x":1100,"y":1109,"w":360,"title":"تصفح المول (Public + Cache)","what":"استكشاف التصنيفات، المتاجر النشطة (فلترة بالدور)، والمنتجات (بحث، سعر، مقاس، لون، ترتيب، cursor).","input":"Public | Query: search, category, storeId, floor, minPrice, maxPrice, sort, cursor","output":"200 بيانات مكاشّة مع ETag وCache-Control","core":true,"ops":["GET /categories","GET /categories/{id}","GET /store","GET /store/category/{categoryId}","GET /store/{storeId}","GET /store/{storeId}/products","GET /store/{storeId}/products/{productId}","GET /products","GET /products/{slug}"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"GET /categories","method":"GET","path":"/categories","tag":"Categories","summary":"List Categories","description":"Public, cached. Returns mall categories sorted alphabetically with bounded pagination (page, limit).","pathParams":[],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","409"],"security":[],"hasCsv":false},{"key":"GET /categories/{id}","method":"GET","path":"/categories/{id}","tag":"Categories","summary":"Get Category","description":"Public, cached. Returns a single category with its parent category summary.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","404","409"],"security":[],"hasCsv":false},{"key":"GET /store","method":"GET","path":"/store","tag":"Store","summary":"List Active Stores","description":"Public, cached. Returns active mall stores with optional floor filter and bounded pagination.","pathParams":[],"queryParams":["page","limit","floor"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","409"],"security":[],"hasCsv":false},{"key":"GET /store/category/{categoryId}","method":"GET","path":"/store/category/{categoryId}","tag":"Store","summary":"List Stores by Category","description":"Public, cached. Returns active stores belonging to the specified category with optional floor filter.","pathParams":["categoryId"],"queryParams":["page","limit","floor"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","404","409"],"security":[],"hasCsv":false},{"key":"GET /store/{storeId}","method":"GET","path":"/store/{storeId}","tag":"Store","summary":"Get Store Details","description":"Public, cached. Returns public storefront details for an active store.","pathParams":["storeId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","404","409"],"security":[],"hasCsv":false},{"key":"GET /store/{storeId}/products","method":"GET","path":"/store/{storeId}/products","tag":"Store","summary":"List Store Products","description":"Public, cached. Returns active products belonging to a store with optional search and pagination.","pathParams":["storeId"],"queryParams":["page","limit","search"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","404","409"],"security":[],"hasCsv":false},{"key":"GET /store/{storeId}/products/{productId}","method":"GET","path":"/store/{storeId}/products/{productId}","tag":"Store","summary":"Get Store Product","description":"Public, cached. Returns a single active product and its variants from a specific store.","pathParams":["storeId","productId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","404","409"],"security":[],"hasCsv":false},{"key":"GET /products","method":"GET","path":"/products","tag":"Products","summary":"List Products","description":"Public, cached. Searches and filters active mall products by store, category, price range, color, size, and sort order with page or cursor pagination.","pathParams":[],"queryParams":["page","limit","cursor","storeId","shopId","category","search","minPrice","maxPrice","sort","color","size"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","409"],"security":[],"hasCsv":false},{"key":"GET /products/{slug}","method":"GET","path":"/products/{slug}","tag":"Products","summary":"Get Product by Slug","description":"Public, cached. Returns full product details and variants by slug, optionally scoped to a specific storeId or shopId.","pathParams":["slug"],"queryParams":["storeId","shopId"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","404","409"],"security":[],"hasCsv":false}],"h":412},{"id":"cus_cart","lane":"customer","step":"3.4","x":1550,"y":1109,"w":340,"title":"السلة والمفضلة (مستخدم أو ضيف)","what":"سلة واحدة تجمع منتجات عدة محلات مع تسعير حي وفحص المخزون، وقائمة مفضلة منفصلة.","input":"Bearer JWT أو x-guest-session | variantId, quantity?","output":"200 السلة/المفضلة محدّثة بالأسعار الحية","core":true,"ops":["GET /cart","POST /cart/item","PATCH /cart/item/{variantId}/decrease","PATCH /cart/items/{variantId}/decrease","DELETE /cart/item/{variantId}","DELETE /cart","GET /wishlist","POST /wishlist/item","DELETE /wishlist/item/{variantId}","DELETE /wishlist"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"GET /cart","method":"GET","path":"/cart","tag":"Cart","summary":"Get Cart","description":"User or Guest. Returns current cart items grouped with live variant pricing and subtotal.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth","guestSession"],"hasCsv":false},{"key":"POST /cart/item","method":"POST","path":"/cart/item","tag":"Cart","summary":"Add Item to Cart","description":"User or Guest. Adds a product variant to the cart or increments its quantity after checking active product and stock.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["variantId","quantity"],"bodyRequired":["variantId"],"bodySchema":{"type":"object","properties":{"variantId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"quantity":{"type":"integer","minimum":1,"maximum":99}},"required":["variantId"]},"requestBodyRequired":true,"statuses":["200","400","401","403","409"],"security":["bearerAuth","guestSession"],"hasCsv":false},{"key":"PATCH /cart/item/{variantId}/decrease","method":"PATCH","path":"/cart/item/{variantId}/decrease","tag":"Cart","summary":"Decrease Cart Item","description":"User or Guest. Decreases a cart item quantity (defaults to 1 when body is omitted) and removes it if quantity reaches 0.","pathParams":["variantId"],"queryParams":[],"headerParams":[],"bodyProps":["quantity"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"quantity":{"type":"integer","minimum":1,"maximum":99}}},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth","guestSession"],"hasCsv":false},{"key":"PATCH /cart/items/{variantId}/decrease","method":"PATCH","path":"/cart/items/{variantId}/decrease","tag":"Cart","summary":"Decrease Cart Item (Alias)","description":"User or Guest. Backward-compatible plural alias for PATCH /cart/item/{variantId}/decrease.","pathParams":["variantId"],"queryParams":[],"headerParams":[],"bodyProps":["quantity"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"quantity":{"type":"integer","minimum":1,"maximum":99}}},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth","guestSession"],"hasCsv":false},{"key":"DELETE /cart/item/{variantId}","method":"DELETE","path":"/cart/item/{variantId}","tag":"Cart","summary":"Remove Cart Item","description":"User or Guest. Removes a specific product variant completely from the cart.","pathParams":["variantId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth","guestSession"],"hasCsv":false},{"key":"DELETE /cart","method":"DELETE","path":"/cart","tag":"Cart","summary":"Clear Cart","description":"User or Guest. Removes all items from the current cart.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth","guestSession"],"hasCsv":false},{"key":"GET /wishlist","method":"GET","path":"/wishlist","tag":"Wishlist","summary":"Get Wishlist","description":"User or Guest. Returns saved wishlist items with current product and variant information.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth","guestSession"],"hasCsv":false},{"key":"POST /wishlist/item","method":"POST","path":"/wishlist/item","tag":"Wishlist","summary":"Add Item to Wishlist","description":"User or Guest. Saves a product variant to the wishlist if not already present.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["variantId"],"bodyRequired":["variantId"],"bodySchema":{"type":"object","properties":{"variantId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"}},"required":["variantId"]},"requestBodyRequired":true,"statuses":["200","400","401","403","409"],"security":["bearerAuth","guestSession"],"hasCsv":false},{"key":"DELETE /wishlist/item/{variantId}","method":"DELETE","path":"/wishlist/item/{variantId}","tag":"Wishlist","summary":"Remove Wishlist Item","description":"User or Guest. Removes a specific product variant from the wishlist.","pathParams":["variantId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth","guestSession"],"hasCsv":false},{"key":"DELETE /wishlist","method":"DELETE","path":"/wishlist","tag":"Wishlist","summary":"Clear Wishlist","description":"User or Guest. Removes all saved items from the wishlist.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth","guestSession"],"hasCsv":false}],"h":438},{"id":"cus_addr","lane":"customer","step":"3.4","x":1550,"y":1591,"w":340,"title":"العناوين (حد أقصى 10)","what":"إدارة عناوين التوصيل وتحديد العنوان الافتراضي قبل عرض السعر وإتمام الطلب.","input":"Bearer JWT | street, city, distanceMark, phone (مصري), isDefault?","output":"201/200 قائمة أو عنوان محفوظ / افتراضي","ops":["GET /addresses","POST /addresses","GET /addresses/default","GET /addresses/{id}","PATCH /addresses/{id}","PATCH /addresses/{id}/default","DELETE /addresses/{id}"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"GET /addresses","method":"GET","path":"/addresses","tag":"Addresses","summary":"List My Addresses","description":"Authenticated user. Returns all saved delivery addresses belonging to the current user.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /addresses","method":"POST","path":"/addresses","tag":"Addresses","summary":"Create Address","description":"Authenticated user. Adds a delivery address (maximum 10 per user). If isDefault is true, unsets previous default.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["street","city","distanceMark","phone","notes","isDefault"],"bodyRequired":["street","city","distanceMark","phone"],"bodySchema":{"type":"object","properties":{"street":{"type":"string","minLength":1,"maxLength":200},"city":{"type":"string","minLength":1,"maxLength":100},"distanceMark":{"type":"string","minLength":1,"maxLength":200},"phone":{"type":"string","pattern":"^01[0125]\\d{8}$"},"notes":{"type":"string","maxLength":500},"isDefault":{"type":"boolean"}},"required":["street","city","distanceMark","phone"]},"requestBodyRequired":true,"statuses":["201","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /addresses/default","method":"GET","path":"/addresses/default","tag":"Addresses","summary":"Get Default Address","description":"Authenticated user. Returns the user's current default delivery address, or 404 if none is set.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /addresses/{id}","method":"GET","path":"/addresses/{id}","tag":"Addresses","summary":"Get Address","description":"Authenticated user. Returns a single saved address owned by the current user.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /addresses/{id}","method":"PATCH","path":"/addresses/{id}","tag":"Addresses","summary":"Update Address","description":"Authenticated user. Updates street, city, distanceMark, phone, or notes on an owned address.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":["street","city","distanceMark","phone","notes"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"street":{"type":"string","minLength":1,"maxLength":200},"city":{"type":"string","minLength":1,"maxLength":100},"distanceMark":{"type":"string","minLength":1,"maxLength":200},"phone":{"type":"string","pattern":"^01[0125]\\d{8}$"},"notes":{"type":"string","maxLength":500}}},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /addresses/{id}/default","method":"PATCH","path":"/addresses/{id}/default","tag":"Addresses","summary":"Set Default Address","description":"Authenticated user. Marks the selected owned address as default (body is optional).","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":["isDefault"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"isDefault":{"type":"boolean"}}},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"DELETE /addresses/{id}","method":"DELETE","path":"/addresses/{id}","tag":"Addresses","summary":"Delete Address","description":"Authenticated user. Deletes a saved delivery address owned by the current user.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":360},{"id":"cus_checkout","lane":"customer","step":"3.5","x":2040,"y":1109,"w":350,"title":"معاينة السعر وإنشاء الطلب","what":"يحسب السيرفر رسوم التوصيل حسب عدد المحلات ثم ينشئ الطلب في معاملة ذرية، يخصم المخزون، ويفرّغ السلة.","input":"Bearer JWT (إيميل مؤكد) | addressId, paymentMethod (cod | online)","output":"200 quote تفصيلي | 201 طلب مقسّم لـ stores[]","core":true,"ops":["GET /orders/quote","POST /orders","GET /orders","GET /orders/{orderId}"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"GET /orders/quote","method":"GET","path":"/orders/quote","tag":"Orders","summary":"Get Order Quote","description":"Authenticated user. Previews authoritative cart items total, multi-store delivery fee breakdown, and grand total for the chosen address.","pathParams":[],"queryParams":["addressId"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /orders","method":"POST","path":"/orders","tag":"Orders","summary":"Create Order","description":"Authenticated user with verified email. Atomically creates a multi-store order from the cart, deducts tracked inventory, and clears the cart.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["addressId","paymentMethod"],"bodyRequired":["addressId","paymentMethod"],"bodySchema":{"type":"object","properties":{"addressId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"paymentMethod":{"type":"string","enum":["cod","online"]}},"required":["addressId","paymentMethod"]},"requestBodyRequired":true,"statuses":["201","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /orders","method":"GET","path":"/orders","tag":"Orders","summary":"List My Orders","description":"Authenticated user. Lists orders placed by the current user with page or cursor pagination.","pathParams":[],"queryParams":["page","limit","cursor"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /orders/{orderId}","method":"GET","path":"/orders/{orderId}","tag":"Orders","summary":"Get Order Details","description":"Authenticated user (order owner). Returns full order snapshot, store statuses, totals, payment, and delivery status.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":272},{"id":"cus_order_actions","lane":"customer","step":"4-5","x":2550,"y":1109,"w":360,"title":"قرارات الطلب: قبول جزئي / دفع / إلغاء / OTP","what":"قبول المتاجر المتبقية عند رفض محل، بدء جلسة الدفع الأونلاين، إلغاء الطلب قبل الاستلام، أو تجديد كود التسليم OTP.","input":"Order Owner | Path: orderId (بدون body)","output":"200 إعادة حساب / payment session / كود OTP جديد / استرجاع مخزون","core":true,"ops":["PATCH /orders/{orderId}/accept-partial","POST /orders/{orderId}/pay","PATCH /orders/{orderId}/cancel","POST /orders/{orderId}/delivery-otp/regenerate"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"PATCH /orders/{orderId}/accept-partial","method":"PATCH","path":"/orders/{orderId}/accept-partial","tag":"Orders","summary":"Accept Partial Order","description":"Order owner. Accepts remaining ready/active stores after another store rejected items, recalculating totals and delivery fees.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /orders/{orderId}/pay","method":"POST","path":"/orders/{orderId}/pay","tag":"Orders","summary":"Create Payment Session","description":"Order owner. Creates a Kashier or sandbox payment session for an online order in waiting_payment state.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /orders/{orderId}/cancel","method":"PATCH","path":"/orders/{orderId}/cancel","tag":"Orders","summary":"Cancel Order","description":"Order owner. Cancels an eligible order (before bag pickup/delivery), restores deducted stock, and is idempotent if already cancelled.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /orders/{orderId}/delivery-otp/regenerate","method":"POST","path":"/orders/{orderId}/delivery-otp/regenerate","tag":"Orders","summary":"Regenerate Delivery OTP","description":"Order owner. Issues a fresh 6-digit delivery confirmation code while the order is on_the_way and resets failed attempts.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":272},{"id":"cus_notifs","lane":"customer","step":"متابعة","x":3060,"y":1109,"w":350,"title":"الإشعارات وWeb Push","what":"متابعة تحديثات الطلبات والدفع وكود OTP السري (محجوب عن الإيميل وPush) مع إدارة اشتراكات Push.","input":"Bearer JWT | Query: page, limit, cursor | Body: endpoint, keys (p256dh, auth)","output":"200/201 قائمة الإشعارات، عدد غير المقروء، اشتراكات Push","ops":["GET /notifications","GET /notifications/unread","GET /notifications/unread-count","PATCH /notifications/{id}/read","PATCH /notifications/read-all","DELETE /notifications/{id}","GET /notifications/push-subscriptions","POST /notifications/push-subscriptions","DELETE /notifications/push-subscriptions/{id}"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"GET /notifications","method":"GET","path":"/notifications","tag":"Notifications","summary":"List Notifications","description":"Authenticated user. Returns all notifications for the current user using page or cursor pagination.","pathParams":[],"queryParams":["page","limit","cursor"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /notifications/unread","method":"GET","path":"/notifications/unread","tag":"Notifications","summary":"List Unread Notifications","description":"Authenticated user. Returns only unread notifications using page or cursor pagination.","pathParams":[],"queryParams":["page","limit","cursor"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /notifications/unread-count","method":"GET","path":"/notifications/unread-count","tag":"Notifications","summary":"Get Unread Count","description":"Authenticated user. Returns the total number of unread notifications for badge display.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /notifications/{id}/read","method":"PATCH","path":"/notifications/{id}/read","tag":"Notifications","summary":"Mark Notification Read","description":"Authenticated user. Marks a single owned notification as read.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /notifications/read-all","method":"PATCH","path":"/notifications/read-all","tag":"Notifications","summary":"Mark All Read","description":"Authenticated user. Marks every unread notification for the current user as read.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"DELETE /notifications/{id}","method":"DELETE","path":"/notifications/{id}","tag":"Notifications","summary":"Delete Notification","description":"Authenticated user. Deletes a single owned notification from the inbox.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /notifications/push-subscriptions","method":"GET","path":"/notifications/push-subscriptions","tag":"Notifications","summary":"List Push Subscriptions","description":"Authenticated user. Lists active Web Push subscriptions registered for the current user.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /notifications/push-subscriptions","method":"POST","path":"/notifications/push-subscriptions","tag":"Notifications","summary":"Register Push Subscription","description":"Authenticated user. Registers or updates a Web Push endpoint (max 10 active per user; transfers shared device endpoints).","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["endpoint","keys"],"bodyRequired":["endpoint","keys"],"bodySchema":{"type":"object","properties":{"endpoint":{"type":"string","minLength":10,"maxLength":2048},"keys":{"type":"object","properties":{"p256dh":{"type":"string","minLength":10,"maxLength":512},"auth":{"type":"string","minLength":8,"maxLength":256}},"required":["p256dh","auth"]}},"required":["endpoint","keys"]},"requestBodyRequired":true,"statuses":["201","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"DELETE /notifications/push-subscriptions/{id}","method":"DELETE","path":"/notifications/push-subscriptions/{id}","tag":"Notifications","summary":"Delete Push Subscription","description":"Authenticated user. Removes an owned Web Push subscription so it no longer receives pushes.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":412},{"id":"cus_ratings","lane":"customer","step":"6","x":3560,"y":1109,"w":350,"title":"التقييمات (مشتري فعلي فقط)","what":"قراءة تقييمات المتجر/المنتج للعامة (بدون PII). إضافة التقييم مسموحة فقط بعد تسليم الطلب فعلياً.","input":"Public للقراءة | Verified Buyer للإنشاء | targetType, targetId, rating (1..5), comment?","output":"201/200 تقييم + تحديث المتوسط تلقائياً","ops":["GET /ratings/store/{storeId}","GET /ratings/product/{productId}","GET /ratings/my","POST /ratings","PATCH /ratings/{id}","DELETE /ratings/{id}"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"GET /ratings/store/{storeId}","method":"GET","path":"/ratings/store/{storeId}","tag":"Ratings","summary":"List Store Ratings","description":"Public, cached. Returns paginated ratings and aggregate score for an active store (reviewer PII is stripped).","pathParams":["storeId"],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","404","409"],"security":[],"hasCsv":false},{"key":"GET /ratings/product/{productId}","method":"GET","path":"/ratings/product/{productId}","tag":"Ratings","summary":"List Product Ratings","description":"Public, cached. Returns paginated ratings and aggregate score for an active product (reviewer PII is stripped).","pathParams":["productId"],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","404","409"],"security":[],"hasCsv":false},{"key":"GET /ratings/my","method":"GET","path":"/ratings/my","tag":"Ratings","summary":"List My Ratings","description":"Authenticated user. Returns ratings authored by the current user.","pathParams":[],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /ratings","method":"POST","path":"/ratings","tag":"Ratings","summary":"Create Rating","description":"Verified buyer only. Submits a 1–5 star rating for a delivered store or product and updates aggregate rating atomically.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["targetType","targetId","orderId","rating","comment"],"bodyRequired":["targetType","targetId","rating"],"bodySchema":{"type":"object","properties":{"targetType":{"type":"string","enum":["store","product"]},"targetId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"orderId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"rating":{"type":"integer","minimum":1,"maximum":5},"comment":{"type":"string","maxLength":1000}},"required":["targetType","targetId","rating"]},"requestBodyRequired":true,"statuses":["201","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /ratings/{id}","method":"PATCH","path":"/ratings/{id}","tag":"Ratings","summary":"Update Rating","description":"Author only. Updates rating score or comment and recalculates aggregate statistics.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":["rating","comment"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"rating":{"type":"integer","minimum":1,"maximum":5},"comment":{"anyOf":[{"type":"string","maxLength":1000},{"type":"null"}]}}},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"DELETE /ratings/{id}","method":"DELETE","path":"/ratings/{id}","tag":"Ratings","summary":"Delete Rating","description":"Author or Admin. Deletes a rating and recalculates aggregate statistics.","pathParams":["id"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":334},{"id":"cus_reports","lane":"customer","step":"6","x":3560,"y":1487,"w":350,"title":"بلاغات المخالفة","what":"المستخدم يقدّم بلاغاً على متجر أو منتج (يمنع الإبلاغ عن النفس أو تكرار بلاغ مفتوح) ويتابع بلاغاته.","input":"Bearer JWT | targetType, targetId, reason, details?","output":"201 بلاغ pending | 200 قائمة بلاغاتي","ops":["POST /reports","GET /reports/my"],"laneMeta":{"id":"customer","title":"المستخدم / العميل (Customer)","subtitle":"حساب/ضيف، تصفح، سلة ومفضلة، عناوين، طلب، OTP، إشعارات، تقييم","color":"#2563eb","bg":"#eff6ff","bd":"#bfdbfe","y":1044,"h":949},"endpoints":[{"key":"POST /reports","method":"POST","path":"/reports","tag":"Reports","summary":"Create Report","description":"Authenticated user. Reports a store or product for moderation (self-reports and duplicate open reports are blocked).","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["targetType","targetId","reason","details"],"bodyRequired":["targetType","targetId","reason"],"bodySchema":{"type":"object","properties":{"targetType":{"type":"string","enum":["store","product"]},"targetId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"reason":{"type":"string","enum":["counterfeit","inappropriate_content","misleading_info","pricing_abuse","spam","harassment","other"]},"details":{"type":"string","maxLength":1000}},"required":["targetType","targetId","reason"]},"requestBodyRequired":true,"statuses":["201","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /reports/my","method":"GET","path":"/reports/my","tag":"Reports","summary":"List My Reports","description":"Authenticated user. Returns moderation reports submitted by the current user.","pathParams":[],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false}],"h":220},{"id":"rid_queue","lane":"rider","step":"5.1","x":1580,"y":2130,"w":330,"title":"قائمة طلبات التوصيل وإسنادها","what":"المندوب يعرض الطلبات الجاهزة أو المسندة له ويسند الطلب لنفسه (أو يختار الأدمن مندوباً).","input":"Role: FULFILLMENT / ADMIN | Query: page, limit | Body: riderId?","output":"200 قائمة الطلبات / إسناد المندوب","core":true,"ops":["GET /delivery/orders","PATCH /delivery/orders/{orderId}/assign"],"laneMeta":{"id":"rider","title":"مندوب التوصيل (Fulfillment Rider)","subtitle":"قائمة التوصيل، إسناد، تجميع شنطة كل متجر، شحن، تسليم بـ OTP","color":"#d97706","bg":"#fffbeb","bd":"#fde68a","y":2065,"h":340},"endpoints":[{"key":"GET /delivery/orders","method":"GET","path":"/delivery/orders","tag":"Delivery","summary":"List Delivery Orders","description":"Fulfillment rider or Admin. Lists orders ready for assignment or assigned to the rider with bounded pagination.","pathParams":[],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /delivery/orders/{orderId}/assign","method":"PATCH","path":"/delivery/orders/{orderId}/assign","tag":"Delivery","summary":"Assign Delivery Order","description":"Fulfillment rider or Admin. Assigns a ready order to a rider (self-assigns if riderId is omitted).","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":["riderId"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"riderId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"}}},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":220},{"id":"rid_collect","lane":"rider","step":"5.2","x":2010,"y":2130,"w":340,"title":"بدء التجميع واستلام شنطة كل متجر","what":"ينقل الطلب لـ collecting ثم يوقّع استلام شنطة كل متجر جاهز (pickup) — بعدها يُمنع التاجر/العميل من التعديل أو الإلغاء.","input":"Assigned Rider / ADMIN | Path: orderId, storeId","output":"200 تسجيل handedOverAt + storeFulfillmentStatus: picked_up","core":true,"ops":["PATCH /delivery/orders/{orderId}/collect","PATCH /delivery/orders/{orderId}/stores/{storeId}/pickup"],"laneMeta":{"id":"rider","title":"مندوب التوصيل (Fulfillment Rider)","subtitle":"قائمة التوصيل، إسناد، تجميع شنطة كل متجر، شحن، تسليم بـ OTP","color":"#d97706","bg":"#fffbeb","bd":"#fde68a","y":2065,"h":340},"endpoints":[{"key":"PATCH /delivery/orders/{orderId}/collect","method":"PATCH","path":"/delivery/orders/{orderId}/collect","tag":"Delivery","summary":"Start Collecting Order","description":"Assigned rider or Admin. Moves delivery status to collecting before scanning/picking up store bags.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /delivery/orders/{orderId}/stores/{storeId}/pickup","method":"PATCH","path":"/delivery/orders/{orderId}/stores/{storeId}/pickup","tag":"Delivery","summary":"Pick Up Store Bag","description":"Assigned rider or Admin. Records handover of a specific ready store bag and blocks further store/customer edits for it.","pathParams":["orderId","storeId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":220},{"id":"rid_start","lane":"rider","step":"5.3","x":2450,"y":2130,"w":320,"title":"بدء الرحلة وإرسال OTP للعميل","what":"ينقل الحالة إلى on_the_way ويولّد كود أمان من 6 أرقام يظهر في تطبيق العميل فقط (لا يُعاد للمندوب).","input":"Assigned Rider / ADMIN | Path: orderId","output":"200 الحالة on_the_way + إشعار OTP سري للعميل","core":true,"ops":["PATCH /delivery/orders/{orderId}/start"],"laneMeta":{"id":"rider","title":"مندوب التوصيل (Fulfillment Rider)","subtitle":"قائمة التوصيل، إسناد، تجميع شنطة كل متجر، شحن، تسليم بـ OTP","color":"#d97706","bg":"#fffbeb","bd":"#fde68a","y":2065,"h":340},"endpoints":[{"key":"PATCH /delivery/orders/{orderId}/start","method":"PATCH","path":"/delivery/orders/{orderId}/start","tag":"Delivery","summary":"Start Delivery Trip","description":"Assigned rider or Admin. Moves delivery to on_the_way and sends the customer a private 6-digit delivery confirmation OTP.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":194},{"id":"rid_deliver","lane":"rider","step":"5.4","x":2870,"y":2130,"w":360,"title":"إتمام التسليم (OTP + COD)","what":"يتحقق من الكود (حد أقصى 5 محاولات) وcodCashReceived للكاش، يزيد salesCount، ويحرّر أرباح الأونلاين أو يسجّل عُهدة COD.","input":"Assigned Rider / ADMIN | confirmationCode (6 digits), codCashReceived?, proofPhotoUrl?","output":"200 delivered + تحرير Escrow أو تسجيل عُهدة كاش على المندوب","core":true,"ops":["PATCH /delivery/orders/{orderId}/deliver"],"laneMeta":{"id":"rider","title":"مندوب التوصيل (Fulfillment Rider)","subtitle":"قائمة التوصيل، إسناد، تجميع شنطة كل متجر، شحن، تسليم بـ OTP","color":"#d97706","bg":"#fffbeb","bd":"#fde68a","y":2065,"h":340},"endpoints":[{"key":"PATCH /delivery/orders/{orderId}/deliver","method":"PATCH","path":"/delivery/orders/{orderId}/deliver","tag":"Delivery","summary":"Complete Delivery","description":"Assigned rider or Admin. Verifies the 6-digit delivery OTP (and codCashReceived for COD), marks order delivered, increments sales, and settles wallet ledger.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":["confirmationCode","codCashReceived","proofPhotoUrl","adminOverrideReason"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"confirmationCode":{"type":"string","pattern":"^\\d{6}$"},"codCashReceived":{"type":"boolean"},"proofPhotoUrl":{"type":"string","maxLength":500},"adminOverrideReason":{"type":"string","minLength":5,"maxLength":300}},"additionalProperties":false},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":194},{"id":"fin_webhook","lane":"finance","step":"5","x":2420,"y":2562,"w":360,"title":"Webhook الدفع الإلكتروني → Escrow","what":"يتحقق من توقيع HMAC (Kashier أو Sandbox) ويعالج paid/failed/refunded بشكل idempotent ويحجز الفلوس في Escrow.","input":"Header: x-kashier-signature | x-webhook-signature | eventId, event, amount, currency","output":"200 توثيق الدفع + PaymentSplits معلّقة للتجار + إشعار العميل","core":true,"ops":["POST /payments/webhook"],"laneMeta":{"id":"finance","title":"الدفع والمحاسبة (Payments & Accounting)","subtitle":"Webhook موقّع، Escrow، Refund، تسوية COD، Payouts، دفتر القيود","color":"#0f766e","bg":"#f0fdfa","bd":"#99f6e4","y":2477,"h":390},"endpoints":[{"key":"POST /payments/webhook","method":"POST","path":"/payments/webhook","tag":"Payments","summary":"Payment Webhook","description":"Gateway callback authenticated via x-kashier-signature or x-webhook-signature HMAC. Idempotently settles paid, failed, or refunded events.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["eventId","orderId","providerOrderId","transactionId","event","amount","currency"],"bodyRequired":["eventId","event","amount","currency"],"bodySchema":{"type":"object","properties":{"eventId":{"type":"string","minLength":1,"maxLength":128},"orderId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"providerOrderId":{"type":"string","minLength":1,"maxLength":128},"transactionId":{"type":"string","minLength":1,"maxLength":128},"event":{"type":"string","enum":["payment.succeeded","payment.failed","payment.refunded"]},"amount":{"type":"number","exclusiveMinimum":0},"currency":{"type":"string","const":"EGP"}},"required":["eventId","event","amount","currency"]},"requestBodyRequired":true,"statuses":["200","400","401","409"],"security":["webhookSignature","kashierSignature"],"hasCsv":false}],"h":194},{"id":"fin_refund","lane":"finance","step":"استرداد","x":2860,"y":2562,"w":320,"title":"استرداد مبلغ طلب ملغي (Refund)","what":"ينفّذ الاسترداد عبر بوابة الدفع ويعكس PaymentSplits والقيود المالية ذرياً بدون ازدواجية.","input":"Role: ADMIN / ACCOUNTING | Path: orderId | Body: reason?","output":"200 refunded + عكس القيود وإبطال كاش لوحة المتجر","ops":["POST /payments/{orderId}/refund"],"laneMeta":{"id":"finance","title":"الدفع والمحاسبة (Payments & Accounting)","subtitle":"Webhook موقّع، Escrow، Refund، تسوية COD، Payouts، دفتر القيود","color":"#0f766e","bg":"#f0fdfa","bd":"#99f6e4","y":2477,"h":390},"endpoints":[{"key":"POST /payments/{orderId}/refund","method":"POST","path":"/payments/{orderId}/refund","tag":"Payments","summary":"Refund Order Payment","description":"Admin or Accounting. Executes a gateway refund for a cancelled paid online order and reverses wallet splits atomically.","pathParams":["orderId"],"queryParams":[],"headerParams":[],"bodyProps":["reason"],"bodyRequired":[],"bodySchema":{"type":"object","properties":{"reason":{"type":"string","minLength":3,"maxLength":300}},"additionalProperties":false},"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":194},{"id":"fin_cod","lane":"finance","step":"6","x":3260,"y":2562,"w":350,"title":"عُهد الكاش وتسوية COD","what":"يعرض المندوبين الذين بحوزتهم كاش غير مسوّى، ويسوّي المحاسب الكاش ليُضاف صافي التاجر إلى available.","input":"Role: ACCOUNTING / ADMIN | riderId, orderIds[]?, note?","output":"200 إغلاق عُهدة المندوب + قيد أرباح التاجر والمنصة","core":true,"ops":["GET /accounting/cod/riders","POST /accounting/cod/settle"],"laneMeta":{"id":"finance","title":"الدفع والمحاسبة (Payments & Accounting)","subtitle":"Webhook موقّع، Escrow، Refund، تسوية COD، Payouts، دفتر القيود","color":"#0f766e","bg":"#f0fdfa","bd":"#99f6e4","y":2477,"h":390},"endpoints":[{"key":"GET /accounting/cod/riders","method":"GET","path":"/accounting/cod/riders","tag":"Accounting","summary":"List Riders Unsettled COD","description":"Admin or Accounting. Lists fulfillment riders holding unsettled cash-on-delivery orders and total liability amounts.","pathParams":[],"queryParams":["page","limit"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"POST /accounting/cod/settle","method":"POST","path":"/accounting/cod/settle","tag":"Accounting","summary":"Settle Rider COD","description":"Admin or Accounting. Settles collected COD cash from a rider and atomically credits store wallets and platform revenue.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":["riderId","orderIds","note"],"bodyRequired":["riderId"],"bodySchema":{"type":"object","properties":{"riderId":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"},"orderIds":{"minItems":1,"maxItems":50,"type":"array","items":{"type":"string","pattern":"^[a-fA-F0-9]{24}$"}},"note":{"type":"string","maxLength":500}},"required":["riderId"],"additionalProperties":false},"requestBodyRequired":true,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false}],"h":220},{"id":"fin_payouts","lane":"finance","step":"6","x":3690,"y":2562,"w":370,"title":"مراجعة واعتماد وصرف السحوبات","what":"قائمة طلبات السحب: approve (يبقي الحجز) ← pay برقم مرجعي (يخصم الرصيد) أو reject بسبب (يفك الحجز ويعيد الرصيد).","input":"Role: ACCOUNTING / ADMIN | Path: payoutId | Body: transferReference | rejectionReason","output":"200 approved / paid / rejected مع قيد مالي مزدوج","ops":["GET /accounting/payouts","PATCH /accounting/payouts/{payoutId}/approve","PATCH /accounting/payouts/{payoutId}/pay","PATCH /accounting/payouts/{payoutId}/reject"],"laneMeta":{"id":"finance","title":"الدفع والمحاسبة (Payments & Accounting)","subtitle":"Webhook موقّع، Escrow، Refund، تسوية COD، Payouts، دفتر القيود","color":"#0f766e","bg":"#f0fdfa","bd":"#99f6e4","y":2477,"h":390},"endpoints":[{"key":"GET /accounting/payouts","method":"GET","path":"/accounting/payouts","tag":"Accounting","summary":"List Payout Requests","description":"Admin or Accounting. Lists store payout requests filtered optionally by status or storeId.","pathParams":[],"queryParams":["page","limit","status","storeId"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /accounting/payouts/{payoutId}/approve","method":"PATCH","path":"/accounting/payouts/{payoutId}/approve","tag":"Accounting","summary":"Approve Payout","description":"Admin or Accounting. Moves a pending payout request to approved status while keeping funds locked.","pathParams":["payoutId"],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /accounting/payouts/{payoutId}/pay","method":"PATCH","path":"/accounting/payouts/{payoutId}/pay","tag":"Accounting","summary":"Mark Payout Paid","description":"Admin or Accounting. Marks an approved payout as paid with a required transferReference and debits locked funds.","pathParams":["payoutId"],"queryParams":[],"headerParams":[],"bodyProps":["transferReference","note"],"bodyRequired":["transferReference"],"bodySchema":{"type":"object","properties":{"transferReference":{"type":"string","minLength":3,"maxLength":120},"note":{"type":"string","maxLength":500}},"required":["transferReference"],"additionalProperties":false},"requestBodyRequired":true,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"PATCH /accounting/payouts/{payoutId}/reject","method":"PATCH","path":"/accounting/payouts/{payoutId}/reject","tag":"Accounting","summary":"Reject Payout","description":"Admin or Accounting. Rejects a payout request with a reason and releases locked funds back to the store available balance.","pathParams":["payoutId"],"queryParams":[],"headerParams":[],"bodyProps":["rejectionReason"],"bodyRequired":["rejectionReason"],"bodySchema":{"type":"object","properties":{"rejectionReason":{"type":"string","minLength":3,"maxLength":500}},"required":["rejectionReason"],"additionalProperties":false},"requestBodyRequired":true,"statuses":["200","400","401","403","404","409"],"security":["bearerAuth"],"hasCsv":false}],"h":272},{"id":"fin_ledger","lane":"finance","step":"6","x":1950,"y":2562,"w":360,"title":"لوحة المحاسبة ودفتر القيود (CSV/JSON)","what":"مؤشرات التسوية، والدفتر المحاسبي غير القابل للتعديل مع فلترة بالتاريخ/النوع/المحفظة وتصدير CSV.","input":"Role: ACCOUNTING / ADMIN | Query: format (json|csv), type, walletId, orderId, from, to","output":"200 داشبورد المحاسبة + سجل القيود JSON أو text/csv","ops":["GET /accounting/dashboard","GET /accounting/ledger"],"laneMeta":{"id":"finance","title":"الدفع والمحاسبة (Payments & Accounting)","subtitle":"Webhook موقّع، Escrow، Refund، تسوية COD، Payouts، دفتر القيود","color":"#0f766e","bg":"#f0fdfa","bd":"#99f6e4","y":2477,"h":390},"endpoints":[{"key":"GET /accounting/dashboard","method":"GET","path":"/accounting/dashboard","tag":"Accounting","summary":"Get Accounting Dashboard","description":"Admin or Accounting. Returns reconciliation KPIs covering escrow, pending payouts, unsettled COD, and ledger balance.","pathParams":[],"queryParams":[],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":false},{"key":"GET /accounting/ledger","method":"GET","path":"/accounting/ledger","tag":"Accounting","summary":"Export Accounting Ledger","description":"Admin or Accounting. Queries global immutable wallet transactions by type, walletId, orderId, or date range in JSON or CSV format.","pathParams":[],"queryParams":["page","limit","format","type","walletId","orderId","from","to"],"headerParams":[],"bodyProps":[],"bodyRequired":[],"bodySchema":null,"requestBodyRequired":false,"statuses":["200","400","401","403","409"],"security":["bearerAuth"],"hasCsv":true}],"h":220}],"edges":[{"from":"adm_cats","to":"adm_stores","fromSide":"right","toSide":"left","label":"تصنيف + عمولة","kind":"normal"},{"from":"adm_stores","to":"mer_settings","fromSide":"bottom","toSide":"top","label":"فتح وتفعيل المتجر","kind":"core"},{"from":"mer_settings","to":"mer_products","fromSide":"right","toSide":"left","label":"تجهيز المحل","kind":"core"},{"from":"cus_guest","to":"cus_auth","fromSide":"right","toSide":"left","label":"دمج الضيف عند الدخول","kind":"normal"},{"from":"cus_auth","to":"cus_security","fromSide":"bottom","toSide":"top","label":"تأكيد إيميل / هاتف","kind":"normal"},{"from":"cus_auth","to":"cus_browse","fromSide":"right","toSide":"left","label":"تصفح المول","kind":"core"},{"from":"mer_products","to":"cus_browse","fromSide":"bottom","toSide":"top","label":"ظهور المنتجات للناس","kind":"core"},{"from":"cus_browse","to":"cus_cart","fromSide":"right","toSide":"left","label":"إضافة للسلة/المفضلة","kind":"core"},{"from":"cus_cart","to":"cus_checkout","fromSide":"right","toSide":"left","label":"معاينة السعر وطلب","kind":"core"},{"from":"cus_addr","to":"cus_checkout","fromSide":"right","toSide":"bottom","label":"عنوان التوصيل","kind":"normal"},{"from":"cus_security","to":"cus_checkout","fromSide":"right","toSide":"bottom","label":"شرط إيميل مؤكد","kind":"warn"},{"from":"cus_checkout","to":"mer_orders_ws","fromSide":"top","toSide":"bottom","label":"تقسيم لكل متجر (معزول)","kind":"core"},{"from":"mer_orders_ws","to":"mer_order_act","fromSide":"right","toSide":"left","label":"مراجعة الطلب","kind":"core"},{"from":"mer_order_act","to":"cus_order_actions","fromSide":"bottom","toSide":"top","label":"رفض جزئي ← قرار العميل","kind":"warn"},{"from":"cus_checkout","to":"cus_order_actions","fromSide":"right","toSide":"left","label":"إدارة/إلغاء الطلب","kind":"normal"},{"from":"cus_order_actions","to":"fin_webhook","fromSide":"bottom","toSide":"top","label":"دفع أونلاين ← Webhook","kind":"core"},{"from":"fin_webhook","to":"fin_refund","fromSide":"right","toSide":"left","label":"إذا أُلغي بعد الدفع","kind":"warn"},{"from":"fin_webhook","to":"fin_ledger","fromSide":"left","toSide":"right","label":"قيد Escrow معلّق","kind":"acct"},{"from":"mer_order_act","to":"rid_queue","fromSide":"right","toSide":"top","label":"ready ← متاح للمندوب","kind":"core"},{"from":"rid_queue","to":"rid_collect","fromSide":"right","toSide":"left","label":"إسناد وبدء تجميع","kind":"core"},{"from":"rid_queue","to":"adm_reassign","fromSide":"top","toSide":"bottom","label":"إعادة إسناد (قبل الاستلام)","kind":"warn"},{"from":"rid_collect","to":"rid_start","fromSide":"right","toSide":"left","label":"استلام شنطة المتجر","kind":"core"},{"from":"rid_start","to":"rid_deliver","fromSide":"right","toSide":"left","label":"في الطريق + OTP","kind":"core"},{"from":"rid_start","to":"cus_notifs","fromSide":"top","toSide":"bottom","label":"إرسال OTP سري للعميل","kind":"normal"},{"from":"cus_order_actions","to":"cus_notifs","fromSide":"right","toSide":"left","label":"تحديثات الطلب","kind":"normal"},{"from":"rid_deliver","to":"fin_cod","fromSide":"bottom","toSide":"top","label":"COD ← عُهدة ← تسوية","kind":"acct"},{"from":"rid_deliver","to":"mer_wallet","fromSide":"top","toSide":"bottom","label":"أونلاين ← رصيد متاح","kind":"acct"},{"from":"rid_deliver","to":"cus_ratings","fromSide":"right","toSide":"bottom","label":"مسموح بالتقييم بعد التسليم","kind":"normal"},{"from":"cus_ratings","to":"mer_dashboard","fromSide":"top","toSide":"bottom","label":"تحديث تقييمات المتجر","kind":"normal"},{"from":"cus_reports","to":"adm_reports","fromSide":"top","toSide":"bottom","label":"طابور مراجعة الأدمن","kind":"warn"},{"from":"fin_cod","to":"mer_wallet","fromSide":"top","toSide":"bottom","label":"رصيد متاح بعد التسوية","kind":"acct"},{"from":"mer_wallet","to":"mer_payout_methods","fromSide":"right","toSide":"left","label":"اختيار حساب سحب","kind":"normal"},{"from":"mer_payout_methods","to":"mer_payout_req","fromSide":"right","toSide":"left","label":"طلب سحب","kind":"normal"},{"from":"mer_payout_req","to":"fin_payouts","fromSide":"bottom","toSide":"top","label":"موافقة ← صرف أو رفض","kind":"acct"},{"from":"fin_payouts","to":"fin_ledger","fromSide":"bottom","toSide":"bottom","label":"قيد مزدوج دائم","kind":"acct"},{"from":"fin_ledger","to":"adm_wallets","fromSide":"top","toSide":"bottom","label":"فحص التوازن","kind":"normal"}]};
+    const viewport = document.getElementById("viewport");
+    const world = document.getElementById("world");
+    const lanesLayer = document.getElementById("lanesLayer");
+    const edgesSvg = document.getElementById("edgesSvg");
+    const nodesLayer = document.getElementById("nodesLayer");
+    const zoomLabel = document.getElementById("zoomLabel");
+    const minimap = document.getElementById("minimap");
+    const minimapSvg = document.getElementById("minimapSvg");
+    const minimapRect = document.getElementById("minimapRect");
+
+    const nodeMap = new Map(DATA.nodes.map((n) => [n.id, n]));
+    const nodeEls = new Map();
+    const edgeEls = [];
+
+    let scale = 0.55;
+    let panX = 20;
+    let panY = 20;
+    let activeFilter = "all";
+    let selectedNodeId = null;
+
+    function esc(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function applyTransform() {
+      world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      zoomLabel.textContent = Math.round(scale * 100) + "%";
+      updateMinimapRect();
+    }
+
+    function updateMinimapRect() {
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      const mmW = minimap.clientWidth;
+      const mmH = minimap.clientHeight;
+      const sx = mmW / DATA.canvasW;
+      const sy = mmH / DATA.canvasH;
+      const rx = (-panX / scale) * sx;
+      const ry = (-panY / scale) * sy;
+      const rw = (vw / scale) * sx;
+      const rh = (vh / scale) * sy;
+      minimapRect.style.left = Math.max(0, rx) + "px";
+      minimapRect.style.top = Math.max(0, ry) + "px";
+      minimapRect.style.width = Math.min(mmW, rw) + "px";
+      minimapRect.style.height = Math.min(mmH, rh) + "px";
+    }
+
+    function fitAll() {
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      const pad = 28;
+      scale = Math.min((vw - pad * 2) / DATA.canvasW, (vh - pad * 2) / DATA.canvasH);
+      scale = Math.max(0.2, Math.min(1, scale));
+      panX = (vw - DATA.canvasW * scale) / 2;
+      panY = (vh - DATA.canvasH * scale) / 2;
+      applyTransform();
+    }
+
+    function zoomAt(factor, clientX, clientY) {
+      const rect = viewport.getBoundingClientRect();
+      const vx = clientX - rect.left;
+      const vy = clientY - rect.top;
+      const wx = (vx - panX) / scale;
+      const wy = (vy - panY) / scale;
+      scale = Math.max(0.2, Math.min(2.5, scale * factor));
+      panX = vx - wx * scale;
+      panY = vy - wy * scale;
+      applyTransform();
+    }
+
+    function focusNode(node, targetScale = 0.92) {
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      scale = targetScale;
+      panX = vw / 2 - (node.x + node.w / 2) * scale;
+      panY = vh / 2 - (node.y + node.h / 2) * scale;
+      applyTransform();
+    }
+
+    function renderLanes() {
+      for (const lane of DATA.lanes) {
+        const el = document.createElement("div");
+        el.className = "lane";
+        el.dataset.lane = lane.id;
+        el.style.top = lane.y + "px";
+        el.style.height = lane.h + "px";
+        el.style.background = lane.bg;
+        el.style.borderColor = lane.bd;
+        el.innerHTML = `
+          <div class="lane-header" style="background:${lane.color}">
+            <h2>${esc(lane.title)}</h2>
+            <p>${esc(lane.subtitle)}</p>
+          </div>
+        `;
+        lanesLayer.appendChild(el);
+
+        const mmLane = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        mmLane.setAttribute("x", "40");
+        mmLane.setAttribute("y", lane.y);
+        mmLane.setAttribute("width", DATA.canvasW - 80);
+        mmLane.setAttribute("height", lane.h);
+        mmLane.setAttribute("fill", lane.bg);
+        mmLane.setAttribute("stroke", lane.bd);
+        mmLane.setAttribute("stroke-width", "12");
+        minimapSvg.appendChild(mmLane);
+      }
+    }
+
+    function renderNodes() {
+      for (const n of DATA.nodes) {
+        const lane = n.laneMeta;
+        const el = document.createElement("div");
+        el.className = "node";
+        el.dataset.id = n.id;
+        el.dataset.lane = n.lane;
+        el.style.left = n.x + "px";
+        el.style.top = n.y + "px";
+        el.style.width = n.w + "px";
+        el.style.borderColor = n.core ? lane.color : lane.bd;
+        if (n.core) el.style.borderWidth = "2.5px";
+
+        const opsHtml = n.endpoints.map((ep) => `
+          <div class="op-row" title="${esc(ep.method + ' ' + ep.path + ' — ' + ep.summary)}">
+            <span class="method m-${esc(ep.method)}">${esc(ep.method)}</span>
+            <span class="op-path">${esc(ep.path)}</span>
+          </div>
+        `).join("");
+
+        el.innerHTML = `
+          <div class="node-head">
+            <span class="step-badge" style="background:${lane.color}">${esc(n.step)}</span>
+            <div class="node-title">${esc(n.title)}</div>
+          </div>
+          <div class="ops">${opsHtml}</div>
+          <div class="meta"><b>بيعمل إيه:</b> ${esc(n.what)}</div>
+          <div class="meta"><b>بياخد إيه:</b> ${esc(n.input)}</div>
+          <div class="meta out"><b>النتيجة:</b> ${esc(n.output)}</div>
+        `;
+
+        el.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          selectNode(n.id);
+        });
+        nodesLayer.appendChild(el);
+        nodeEls.set(n.id, el);
+
+        const mmRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        mmRect.setAttribute("x", n.x);
+        mmRect.setAttribute("y", n.y);
+        mmRect.setAttribute("width", n.w);
+        mmRect.setAttribute("height", n.h);
+        mmRect.setAttribute("fill", lane.color);
+        mmRect.setAttribute("rx", "18");
+        minimapSvg.appendChild(mmRect);
+      }
+    }
+
+    function getAnchor(node, el, side) {
+      const h = el ? el.offsetHeight : node.h;
+      const w = node.w;
+      if (side === "right") return { x: node.x + w, y: node.y + h / 2 };
+      if (side === "left") return { x: node.x, y: node.y + h / 2 };
+      if (side === "top") return { x: node.x + w / 2, y: node.y };
+      return { x: node.x + w / 2, y: node.y + h };
+    }
+
+    // Render paths first, then labels on top so lines never cover Arabic pill labels.
+    function renderEdges() {
+      const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+      const markers = [
+        { id: "arr_normal", color: "#64748b" },
+        { id: "arr_core", color: "#1d4ed8" },
+        { id: "arr_warn", color: "#dc2626" },
+        { id: "arr_acct", color: "#0f766e" },
+      ];
+      for (const mk of markers) {
+        const m = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+        m.setAttribute("id", mk.id);
+        m.setAttribute("viewBox", "0 0 10 10");
+        m.setAttribute("refX", "9");
+        m.setAttribute("refY", "5");
+        m.setAttribute("markerWidth", "7");
+        m.setAttribute("markerHeight", "7");
+        m.setAttribute("orient", "auto-start-reverse");
+        const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        p.setAttribute("d", "M 0 1 L 10 5 L 0 9 z");
+        p.setAttribute("fill", mk.color);
+        m.appendChild(p);
+        defs.appendChild(m);
+      }
+      edgesSvg.appendChild(defs);
+      const pathsLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      const labelsLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      edgesSvg.appendChild(pathsLayer);
+      edgesSvg.appendChild(labelsLayer);
+
+      for (const e of DATA.edges) {
+        const aNode = nodeMap.get(e.from);
+        const bNode = nodeMap.get(e.to);
+        if (!aNode || !bNode) continue;
+        const p1 = getAnchor(aNode, nodeEls.get(e.from), e.fromSide);
+        const p2 = getAnchor(bNode, nodeEls.get(e.to), e.toSide);
+
+        const dx = Math.abs(p2.x - p1.x);
+        const dy = Math.abs(p2.y - p1.y);
+        const bend = Math.max(45, Math.min(180, (dx + dy) * 0.25));
+        const c1 = { x: p1.x, y: p1.y };
+        const c2 = { x: p2.x, y: p2.y };
+        if (e.fromSide === "right") c1.x += bend;
+        if (e.fromSide === "left") c1.x -= bend;
+        if (e.fromSide === "bottom") c1.y += bend;
+        if (e.fromSide === "top") c1.y -= bend;
+        if (e.toSide === "right") c2.x += bend;
+        if (e.toSide === "left") c2.x -= bend;
+        if (e.toSide === "bottom") c2.y += bend;
+        if (e.toSide === "top") c2.y -= bend;
+
+        const d = `M ${p1.x} ${p1.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${p2.x} ${p2.y}`;
+        const color =
+          e.kind === "core" ? "#1d4ed8" :
+          e.kind === "warn" ? "#dc2626" :
+          e.kind === "acct" ? "#0f766e" : "#64748b";
+
+        const pathG = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        pathG.setAttribute("class", "edge-group");
+        const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        pathEl.setAttribute("d", d);
+        pathEl.setAttribute("class", "edge-path");
+        pathEl.setAttribute("stroke", color);
+        pathEl.setAttribute("stroke-width", e.kind === "core" ? "2.6" : "1.8");
+        if (e.kind === "warn") pathEl.setAttribute("stroke-dasharray", "6 4");
+        pathEl.setAttribute("marker-end", `url(#arr_${e.kind})`);
+        pathG.appendChild(pathEl);
+        pathsLayer.appendChild(pathG);
+
+        const lblG = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        lblG.setAttribute("class", "edge-group");
+        const mx = 0.125 * p1.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * p2.x;
+        const my = 0.125 * p1.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * p2.y;
+        const txtW = Math.max(76, e.label.length * 6.9 + 20);
+        const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        bg.setAttribute("class", "edge-label-bg");
+        bg.setAttribute("x", mx - txtW / 2);
+        bg.setAttribute("y", my - 11);
+        bg.setAttribute("width", txtW);
+        bg.setAttribute("height", 22);
+        bg.setAttribute("stroke", color);
+        lblG.appendChild(bg);
+
+        const lbl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        lbl.setAttribute("class", "edge-label");
+        lbl.setAttribute("x", mx);
+        lbl.setAttribute("y", my + 0.5);
+        lbl.setAttribute("fill", color);
+        lbl.textContent = e.label;
+        lblG.appendChild(lbl);
+        labelsLayer.appendChild(lblG);
+
+        edgeEls.push({ edge: e, el: pathG });
+        edgeEls.push({ edge: e, el: lblG });
+      }
+    }
+
+    // Re-measure actual rendered card heights and push stacked cards + lanes so zero overlaps ever occur.
+    function reflowFromDomHeights() {
+      const pairs = [
+        ["cus_auth", "cus_security"],
+        ["cus_cart", "cus_addr"],
+        ["cus_ratings", "cus_reports"],
+      ];
+      for (const [topId, botId] of pairs) {
+        const topN = nodeMap.get(topId);
+        const botN = nodeMap.get(botId);
+        const topEl = nodeEls.get(topId);
+        const botEl = nodeEls.get(botId);
+        if (topN && botN && topEl && botEl) {
+          const minY = topN.y + topEl.offsetHeight + 36;
+          if (botN.y < minY) {
+            botN.y = minY;
+            botEl.style.top = botN.y + "px";
+          }
+        }
+      }
+      let nextY = 70;
+      const laneEls = new Map();
+      document.querySelectorAll(".lane").forEach((el) => laneEls.set(el.dataset.lane, el));
+      for (const lane of DATA.lanes) {
+        const shift = nextY - lane.y;
+        const laneNodes = DATA.nodes.filter((n) => n.lane === lane.id);
+        let maxBot = nextY + 260;
+        for (const n of laneNodes) {
+          n.y += shift;
+          const el = nodeEls.get(n.id);
+          el.style.top = n.y + "px";
+          maxBot = Math.max(maxBot, n.y + el.offsetHeight + 32);
+        }
+        lane.y = nextY;
+        lane.h = maxBot - nextY;
+        const laneEl = laneEls.get(lane.id);
+        if (laneEl) {
+          laneEl.style.top = lane.y + "px";
+          laneEl.style.height = lane.h + "px";
+        }
+        nextY += lane.h + 68;
+      }
+      DATA.canvasH = nextY + 40;
+      world.style.height = DATA.canvasH + "px";
+      edgesSvg.setAttribute("height", DATA.canvasH);
+      minimapSvg.setAttribute("viewBox", `0 0 ${DATA.canvasW} ${DATA.canvasH}`);
+    }
+
+    function applyHighlight() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const connected = new Set();
+      if (selectedNodeId) {
+        connected.add(selectedNodeId);
+        for (const e of DATA.edges) {
+          if (e.from === selectedNodeId) connected.add(e.to);
+          if (e.to === selectedNodeId) connected.add(e.from);
+        }
+      }
+
+      for (const n of DATA.nodes) {
+        const el = nodeEls.get(n.id);
+        let match = true;
+        if (activeFilter === "core") match = Boolean(n.core);
+        else if (activeFilter !== "all") match = n.lane === activeFilter;
+
+        if (match && q) {
+          const hay = (n.title + " " + n.what + " " + n.input + " " + n.output + " " + n.ops.join(" ")).toLowerCase();
+          match = hay.includes(q);
+        }
+        if (match && selectedNodeId) {
+          match = connected.has(n.id);
+        }
+        el.classList.toggle("dimmed", !match);
+        el.classList.toggle("selected", n.id === selectedNodeId);
+      }
+
+      for (const item of edgeEls) {
+        const e = item.edge;
+        let show = true;
+        if (selectedNodeId) {
+          show = e.from === selectedNodeId || e.to === selectedNodeId;
+        } else if (activeFilter === "core") {
+          show = e.kind === "core";
+        } else if (activeFilter !== "all") {
+          const f = nodeMap.get(e.from);
+          const t = nodeMap.get(e.to);
+          show = f.lane === activeFilter || t.lane === activeFilter;
+        } else if (q) {
+          show = !nodeEls.get(e.from).classList.contains("dimmed") || !nodeEls.get(e.to).classList.contains("dimmed");
+        }
+        item.el.classList.toggle("dimmed", !show);
+      }
+    }
+
+    function selectNode(nodeId) {
+      selectedNodeId = nodeId;
+      applyHighlight();
+      const n = nodeMap.get(nodeId);
+      if (!n) return;
+
+      document.getElementById("drawerHead").style.background = n.laneMeta.color;
+      document.getElementById("drawerTitle").textContent = `[${n.step}] ${n.title}`;
+      document.getElementById("drawerSub").textContent = `${n.laneMeta.title} · ${n.endpoints.length} API`;
+
+      const body = document.getElementById("drawerBody");
+      const epsHtml = n.endpoints.map((ep) => {
+        const params = [];
+        if (ep.pathParams.length) params.push("Path: " + ep.pathParams.map((p) => `<code>${esc(p)}</code>`).join(" "));
+        if (ep.queryParams.length) params.push("Query: " + ep.queryParams.map((p) => `<code>${esc(p)}</code>`).join(" "));
+        if (ep.headerParams.length) params.push("Header: " + ep.headerParams.map((p) => `<code>${esc(p)}</code>`).join(" "));
+        const bodyFields = ep.bodyProps.length
+          ? ep.bodyProps.map((f) => `<code>${esc(f)}${ep.bodyRequired.includes(f) ? "*" : ""}</code>`).join(" ")
+          : "لا يوجد JSON body";
+        const authTxt = ep.security.length ? ep.security.join(" OR ") : "Public";
+        const statusesTxt = ep.statuses.map((s) => `<code>${esc(s)}</code>`).join(" ");
+        return `
+          <div class="ep-card">
+            <div class="ep-top">
+              <div class="ep-sig">
+                <span class="method m-${esc(ep.method)}">${esc(ep.method)}</span>
+                <span>${esc(ep.path)}</span>
+              </div>
+              <button class="copy-btn" data-copy="${esc(ep.method + ' ' + ep.path)}">نسخ</button>
+            </div>
+            <div class="ep-title">${esc(ep.summary)}</div>
+            <div class="ep-desc">${esc(ep.description)}</div>
+            <div class="kv"><b>الصلاحية:</b> <code>${esc(authTxt)}</code></div>
+            ${params.length ? `<div class="kv">${params.join(" · ")}</div>` : ""}
+            <div class="kv"><b>Body:</b> ${bodyFields}</div>
+            <div class="kv"><b>الردود:</b> ${statusesTxt}${ep.hasCsv ? " <code>text/csv</code>" : ""}</div>
+          </div>
+        `;
+      }).join("");
+
+      body.innerHTML = `
+        <div class="summary-box">
+          <div><b>بيعمل إيه؟</b> ${esc(n.what)}</div>
+          <div><b>بياخد إيه؟</b> ${esc(n.input)}</div>
+          <div><b>النتيجة:</b> ${esc(n.output)}</div>
+        </div>
+        ${epsHtml}
+      `;
+      body.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          navigator.clipboard?.writeText(btn.dataset.copy).catch(() => {});
+          btn.textContent = "تم النسخ ✓";
+          setTimeout(() => (btn.textContent = "نسخ"), 1200);
+        });
+      });
+
+      document.getElementById("drawer").classList.add("open");
+    }
+
+    function clearSelection() {
+      selectedNodeId = null;
+      document.getElementById("drawer").classList.remove("open");
+      applyHighlight();
+    }
+
+    // Pan & Zoom Events
+    let dragging = false;
+    let startX = 0, startY = 0, originX = 0, originY = 0;
+
+    viewport.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      originX = panX;
+      originY = panY;
+      viewport.classList.add("dragging");
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      panX = originX + (e.clientX - startX);
+      panY = originY + (e.clientY - startY);
+      applyTransform();
+    });
+    window.addEventListener("mouseup", () => {
+      dragging = false;
+      viewport.classList.remove("dragging");
+    });
+    viewport.addEventListener("click", (e) => {
+      if (e.target === viewport || e.target === world || e.target === lanesLayer) {
+        clearSelection();
+      }
+    });
+    viewport.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      zoomAt(e.deltaY < 0 ? 1.12 : 0.89, e.clientX, e.clientY);
+    }, { passive: false });
+
+    document.getElementById("btnZoomIn").onclick = () => zoomAt(1.2, viewport.clientWidth / 2, viewport.clientHeight / 2 + 64);
+    document.getElementById("btnZoomOut").onclick = () => zoomAt(0.83, viewport.clientWidth / 2, viewport.clientHeight / 2 + 64);
+    document.getElementById("btnFit").onclick = fitAll;
+    document.getElementById("btnReset").onclick = () => focusNode(nodeMap.get("cus_checkout"), 1.0);
+    document.getElementById("drawerClose").onclick = clearSelection;
+
+    document.querySelectorAll(".fbtn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".fbtn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        selectedNodeId = null;
+        document.getElementById("drawer").classList.remove("open");
+        applyHighlight();
+      });
+    });
+
+    document.getElementById("searchInput").addEventListener("input", () => {
+      applyHighlight();
+    });
+    document.getElementById("searchInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const first = DATA.nodes.find((n) => !nodeEls.get(n.id).classList.contains("dimmed"));
+        if (first) {
+          focusNode(first, 0.95);
+          selectNode(first.id);
+        }
+      }
+    });
+
+    minimap.addEventListener("click", (e) => {
+      const r = minimap.getBoundingClientRect();
+      const wx = ((e.clientX - r.left) / r.width) * DATA.canvasW;
+      const wy = ((e.clientY - r.top) / r.height) * DATA.canvasH;
+      panX = viewport.clientWidth / 2 - wx * scale;
+      panY = viewport.clientHeight / 2 - wy * scale;
+      applyTransform();
+    });
+
+    window.addEventListener("resize", updateMinimapRect);
+
+    // Boot
+    renderLanes();
+    renderNodes();
+    // Measure real card heights AFTER DOM paint so SVG arrows anchor cleanly.
+    requestAnimationFrame(() => {
+      reflowFromDomHeights();
+      renderEdges();
+      fitAll();
+      // Support ?focus=nodeId&zoom=1 for direct deep-linking & clean inspection.
+      const params = new URLSearchParams(location.search);
+      const focusId = params.get("focus");
+      const z = parseFloat(params.get("zoom") || "");
+      if (focusId && nodeMap.has(focusId)) {
+        focusNode(nodeMap.get(focusId), Number.isFinite(z) ? z : 0.95);
+        if (params.get("open") === "1") selectNode(focusId);
+      }
+    });
+  </script>
+</body>
+</html>
