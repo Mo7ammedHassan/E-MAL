@@ -28,26 +28,57 @@ export const decreaseCartItem = async (params: DecreaseCartItemParams) => {
     throw new AppError("Quantity must be at least 1", 400);
   }
 
-  const cart: any = await Cart.findOne(filter as any);
-  if (!cart) throw new AppError("Cart not found", 404);
+  // Retry briefly if a concurrent add/increase changes quantity between steps 1 and 2.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    // Step 1: Atomically decrement when remaining quantity stays >= 1.
+    const decremented: any = await Cart.findOneAndUpdate(
+      {
+        ...filter,
+        items: { $elemMatch: { variantId: vid, quantity: { $gt: quantity } } },
+      } as any,
+      { $inc: { "items.$.quantity": -quantity } },
+      { returnDocument: "after" },
+    );
 
-  const itemIndex = cart.items.findIndex(
-    (item: any) => item.variantId?.toString() === vid.toString(),
-  );
+    if (decremented) {
+      const updatedItem = decremented.items.find(
+        (i: any) => i.variantId?.toString() === vid.toString(),
+      );
+      if (updatedItem?.storeId) {
+        await invalidateStoreDashboardCache(updatedItem.storeId);
+      }
+      return decremented;
+    }
 
-  if (itemIndex === -1) {
-    throw new AppError("Item not found in cart", 404);
+    // Step 2: Atomically remove when decrement reduces quantity to <= 0.
+    const previousRemoved: any = await Cart.findOneAndUpdate(
+      {
+        ...filter,
+        items: { $elemMatch: { variantId: vid, quantity: { $lte: quantity } } },
+      } as any,
+      { $pull: { items: { variantId: vid } } },
+      { returnDocument: "before" },
+    );
+
+    if (previousRemoved) {
+      const removedItem = previousRemoved.items.find(
+        (i: any) => i.variantId?.toString() === vid.toString(),
+      );
+      if (removedItem?.storeId) {
+        await invalidateStoreDashboardCache(removedItem.storeId);
+      }
+      const updated = await Cart.findOne(filter as any);
+      return updated;
+    }
+
+    const itemStillExists = await Cart.exists({
+      ...filter,
+      "items.variantId": vid,
+    } as any);
+    if (!itemStillExists) break;
   }
 
-  const item = cart.items[itemIndex];
-  const affectedStoreId = item.storeId;
-  item.quantity -= quantity;
-
-  if (item.quantity <= 0) {
-    cart.items.splice(itemIndex, 1);
-  }
-
-  await cart.save();
-  await invalidateStoreDashboardCache(affectedStoreId);
-  return cart;
+  const exists = await Cart.exists(filter as any);
+  if (!exists) throw new AppError("Cart not found", 404);
+  throw new AppError("Item not found in cart", 404);
 };

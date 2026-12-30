@@ -141,7 +141,7 @@ export async function mergeGuestSessionIntoUser(
           for (const product of products) {
             if (!activeStoreSet.has(String(product.storeId))) continue;
             for (const variant of product.variants || []) {
-              variantLookup.set(String(variant._id), {
+              variantLookup.set(`${String(product._id)}:${String(variant._id)}`, {
                 productId: product._id,
                 storeId: product.storeId,
                 stock: Number(variant.stock ?? 0),
@@ -153,7 +153,8 @@ export async function mergeGuestSessionIntoUser(
           for (const gItem of guestCart.items) {
             if (gItem?.storeId) affectedStoreIds.add(String(gItem.storeId));
             const vidStr = String(gItem.variantId);
-            const meta = variantLookup.get(vidStr);
+            const pidStr = String(gItem.productId);
+            const meta = variantLookup.get(`${pidStr}:${vidStr}`);
             if (!meta) {
               result.skippedCartItems += 1;
               continue;
@@ -169,7 +170,9 @@ export async function mergeGuestSessionIntoUser(
             }
 
             const existingItem = userCart.items.find(
-              (uItem: any) => String(uItem.variantId) === vidStr,
+              (uItem: any) =>
+                String(uItem.variantId) === vidStr &&
+                String(uItem.productId) === pidStr,
             );
             const incomingQty = Math.max(1, Number(gItem.quantity || 1));
 
@@ -247,10 +250,13 @@ export async function mergeGuestSessionIntoUser(
           for (const product of wishProducts) {
             if (!wishActiveStoreSet.has(String(product.storeId))) continue;
             for (const variant of product.variants || []) {
-              activeWishVariantMap.set(String(variant._id), {
-                productId: product._id,
-                storeId: product.storeId,
-              });
+              activeWishVariantMap.set(
+                `${String(product._id)}:${String(variant._id)}`,
+                {
+                  productId: product._id,
+                  storeId: product.storeId,
+                },
+              );
             }
           }
 
@@ -261,7 +267,8 @@ export async function mergeGuestSessionIntoUser(
           for (const gItem of guestWish.items) {
             if (gItem?.storeId) affectedStoreIds.add(String(gItem.storeId));
             const vidStr = String(gItem.variantId);
-            const activeMeta = activeWishVariantMap.get(vidStr);
+            const pidStr = String(gItem.productId);
+            const activeMeta = activeWishVariantMap.get(`${pidStr}:${vidStr}`);
             if (!activeMeta) continue;
             if (!existingVariants.has(vidStr)) {
               userWish.items.push({

@@ -17,7 +17,15 @@ export const attachCartPricing = async (cart: any, at: Date = new Date()) => {
   let cartTotalPrice = 0;
   for (const item of items) {
     const row = pricingByVariantId.get(String(item?.variantId));
-    if (!row) {
+    const itemProductId = item?.productId?._id ?? item?.productId;
+    const itemStoreId = item?.storeId?._id ?? item?.storeId;
+    if (
+      !row ||
+      !itemProductId ||
+      !itemStoreId ||
+      String(row.productId) !== String(itemProductId) ||
+      String(row.storeId) !== String(itemStoreId)
+    ) {
       item.unitPrice = null;
       item.totalPrice = 0;
       item.isPriceAvailable = false;

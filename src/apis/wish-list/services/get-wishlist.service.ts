@@ -22,7 +22,15 @@ const attachWishListPricing = async (list: any, at: Date = new Date()) => {
 
   for (const item of list.items) {
     const row = pricingByVariantId.get(String(item?.variantId));
-    if (!row || !item?.productId || !item?.storeId) {
+    const itemProductId = item?.productId?._id ?? item?.productId;
+    const itemStoreId = item?.storeId?._id ?? item?.storeId;
+    if (
+      !row ||
+      !itemProductId ||
+      !itemStoreId ||
+      String(row.productId) !== String(itemProductId) ||
+      String(row.storeId) !== String(itemStoreId)
+    ) {
       item.unitPrice = null;
       item.originalPrice = null;
       item.isSaleActive = false;

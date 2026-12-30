@@ -596,3 +596,81 @@ Cache metrics during benchmark: `backend=memory`, `hits=9231`, `misses=33`, `hit
 - [x] Load test runs cleanly with documented `p50`/`p95`/`p99` latency, `0` `non2xx`, `0` `5xx`, `0` errors, and `0` timeouts.
 - [x] Slow-query logger flags synthetic slow queries and ignores heartbeat commands (`ping`).
 - [x] Graceful shutdown drains HTTP keep-alive sockets, live WebSocket connections, Socket.IO, queue, cache, and MongoDB cleanly in `<5s` with exit code `0` (`tests/batch19-observability.test.ts` 6/6, full suite **11/11 files / 38/38 tests**, OpenAPI **96 paths / 115 operations**).
+
+---
+
+# PART 4: Adversarial Audit Remediation & Hardening (Batches 20–23)
+
+> All items below were verified directly against `src/` during the full adversarial white-box audit (`2026-12-30`). Zero nitpicks or unreachable theoretical warnings are included; unreachable `npm audit` advisories (`mongoose` `sanitizeFilter`/`__proto__`, `mongodb` CSOT, `ip-address`, unused `nodemailer` surfaces) were triaged out.
+
+---
+
+## Batch 20 — Multi-Tenant Catalog Security, Injection, SSRF & Cart/Wishlist Atomicity
+
+### Tasks
+- [x] `[HIGH]` Fix cross-tenant variant `_id` hijacking in `normalize-variants-for-update.util.ts` (reject any `variant._id` not belonging to `existingById` and reject duplicate `_id`s), add unique index on `variants._id` in `products-and-variants.model.ts`, and include `productId` awareness in `find-active-variant.util.ts` / `merge-guest-data.service.ts`.
+- [x] `[MEDIUM]` Fix MongoDB aggregation expression injection in `GET /products` (`product.service.ts` wrap `attribute.name` / `attribute.values` in `{ $literal: ... }`; `product.validation.ts` restrict catchall keys to `/^[a-zA-Z0-9_-]{1,50}$/`).
+- [x] `[MEDIUM]` Harden SSRF validation on push subscriptions (`notification.validation.ts`: strip trailing dots, block full IPv6 private/NAT64/6to4/Teredo/IPv4-compatible/hex-mapped ranges; `external-notification.service.ts`: DNS lookup check before webhook dispatch) and add `redirect: "error"` to `sms.service.ts`.
+- [x] `[LOW]` Block Web Push dispatch to deactivated/soft-deleted users in `external-notification.service.ts` (`runExternalDispatch`).
+- [x] `[LOW]` Replace read-modify-save with atomic MongoDB updates (`$pull` / conditional `$inc`) in `decrease-cart-item.service.ts`, `remove-cart-item.service.ts`, and `remove-wishlist-item.service.ts`.
+- [x] `[TEST]` Add `tests/batch20-catalog-security.test.ts` covering all 5 fixes.
+
+### Done / Verify
+- [x] Independent read-only review subagent findings fixed (populated ID check in cart/wishlist pricing, transient DNS error handling, full IPv6 8-hextet expansion & zone rejection, partial unique index, stale doc return & decrease retry loop, uppercase variant `_id` check).
+- [x] `npx tsc --noEmit`, `npm run build`, and relevant tests pass with `0` errors (`5/5` test files, `13/13` tests).
+- [x] Clean `git commit` created.
+
+---
+
+## Batch 21 — Payment Webhooks, Late Capture Recovery, Unpaid Timeout, Refund Idempotency & COD Cap Concurrency
+
+### Tasks
+- [ ] `[HIGH]` Bind Kashier webhook parsing strictly to HMAC-signed `signatureKeys` (`payment-gateway.service.ts`, `payment-webhook.controller.ts`): reject unsigned `merchantOrderId`, `orderId`, or `transactionId` fields and extract only signed values.
+- [ ] `[HIGH]` Recover late `payment.succeeded` webhooks for cancelled/already-paid orders (`handle-payment-webhook.service.ts`, `order-settlement.service.ts`): persist `transactionId` and `eventId`, mark payment `refund_pending`, record `external_clearing -> escrow` ledger hold, and reverse it cleanly on refund.
+- [ ] `[HIGH]` Add `waitingPaymentAt` on `Order` (`order.model.ts`, `recompute-order-status.service.ts`) and measure `expireAbandonedOnlineOrders` timeout from `waitingPaymentAt` instead of `createdAt` (`background-jobs.service.ts`).
+- [ ] `[HIGH]` Fix COD cash-in-hand cap bypass (`cod-settlement.service.ts`, `update-order-delivery-status.service.ts`, `delivery-actions.service.ts`): include candidate order `grandTotal` and serialize concurrent COD assignments inside a MongoDB transaction locking the rider's `RIDER_COD_<riderId>` wallet.
+- [ ] `[MEDIUM]` Verify `String(paymentDoc.orderId) === String(order._id)` on payment webhooks (`handle-payment-webhook.service.ts`) to prevent cross-order `orderId`/`providerOrderId` confusion.
+- [ ] `[MEDIUM]` Make gateway refunds idempotent across retries (`payment.model.ts`, `payment-gateway.service.ts`, `refund-order-payment.service.ts`): persist `refundIdempotencyKey` and durably save `refundTransactionId` immediately after Phase 2; skip Phase 2 if already recorded.
+- [ ] `[LOW]` Guard zero-total COD order delivery (`update-order-delivery-status.service.ts`): skip `Payment.create` when `grandTotal === 0` and mark `codSettlementStatus = "settled"`.
+- [ ] `[TEST]` Add `tests/batch21-financial-hardening.test.ts` covering all 7 fixes.
+
+### Done / Verify
+- [ ] Independent read-only review subagent findings fixed.
+- [ ] `npx tsc --noEmit`, `npm run build`, and relevant tests pass with `0` errors.
+- [ ] Clean `git commit` created.
+
+---
+
+## Batch 22 — Auth, Socket.IO Revocation, Cache/Redis Consistency, CORS & Queue/Shutdown Reliability
+
+### Tasks
+- [ ] `[HIGH]` Disconnect revoked/expired Socket.IO sessions (`socket.server.ts`): export `disconnectUserSockets(userId)`, enforce `decoded.exp` auto-disconnect timer, and invoke on `logoutAllDevices`, `change-password`, `reset-password`, refresh reuse detection, and user deactivation/soft-delete (plus deactivate `PushSubscription` on deactivation/deletion).
+- [ ] `[HIGH]` Fix `cacheService.invalidateNamespace()` first-call no-op in Redis (`cache.service.ts`): default missing namespace versions to `0` (`v0 -> v1`) in both Redis and memory, and keep `del()` consistent across versioned keys.
+- [ ] `[MEDIUM]` Prevent Redis reconnect race (`cache.service.ts`): keep `redisReady = false` until `clearRedisKeys(client)` completes.
+- [ ] `[MEDIUM]` Add `"x-guest-session"` to `corsOptions.allowedHeaders` (`src/config/cors-options.ts`).
+- [ ] `[MEDIUM]` Reset `rotatedTokens = null` and recompute `txNow` at the top of `withTransaction` in `refresh.service.ts`.
+- [ ] `[MEDIUM]` Drain pending external notifications (`waitForPendingExternalNotifications()`) in `gracefulShutdown()` (`src/app.ts`) before closing SMTP/cache/MongoDB.
+- [ ] `[MEDIUM]` Harden `JobQueueService` (`job-queue.service.ts`): reset `bullInitPromise` on failure with retry cooldown, avoid permanently disabling `bullReady` on non-disconnect errors, and replace silent production Redis error suppression with throttled warnings across queue/cache/socket.
+- [ ] `[LOW]` Guard non-string `j:` JSON cookies in `POST /auth/logout` (`logout.controller.ts`, `logout.service.ts`).
+- [ ] `[TEST]` Add `tests/batch22-auth-socket-cache-resilience.test.ts` covering these fixes.
+
+### Done / Verify
+- [ ] Independent read-only review subagent findings fixed.
+- [ ] `npx tsc --noEmit`, `npm run build`, and relevant tests pass with `0` errors.
+- [ ] Clean `git commit` created.
+
+---
+
+## Batch 23 — Dependency Security Upgrades, Validation Bounds, `/ready` Hardening & Full Verification
+
+### Tasks
+- [ ] `[HIGH]` Upgrade production dependencies to fix reachable Pre-Auth DoS & CVE advisories (`body-parser >= 2.4.0`, `socket.io` stack: `engine.io >= 6.6.13`, `ws >= 8.23.0`, `socket.io-parser >= 4.2.7`, `zod >= 4.6.6`, `mongoose`/`mongodb >= 7.9.0`, `proxy-addr >= 2.0.8`) and remove dead `uuid` / `@types/uuid` from `package.json`.
+- [ ] `[MEDIUM]` Cap formatted Zod issues to first 10 (`validate-body.middleware.ts`, `global-error-handling.middleware.ts`) and add `.max()` bounds to `variants`, `images`, `tags`, `attributes` (`store-product.validation.ts`) and `missingItems` (`store-order.validation.ts`).
+- [ ] `[LOW]` Add `.max(254)` to all `z.email()` schemas (`register`, `forgot-password`, `email-verification`, `create-store`).
+- [ ] `[LOW]` Harden `GET /ready` (`health.router.ts`, `src/app.ts`): add `limiterMax: 120`, 2s ping coalescing cache (bypassed in `test`/shutdown), and minimal payload in `production`.
+- [ ] `[TEST]` Add `tests/batch23-hardening-deps.test.ts`, check OpenAPI (`npm run openapi:check`), and run full `npm test` + `npm audit --omit=dev`.
+
+### Done / Verify
+- [ ] Independent read-only review subagent findings fixed.
+- [ ] `npx tsc --noEmit`, `npm run build`, and entire `npm test` suite pass with `0` errors.
+- [ ] Clean `git commit` created.

@@ -62,6 +62,7 @@ export const loadActiveVariantPricingMap = async (
     {
       $project: {
         _id: 0,
+        productId: "$_id",
         storeId: 1,
         variantId: "$variants._id",
         price: "$variants.price",

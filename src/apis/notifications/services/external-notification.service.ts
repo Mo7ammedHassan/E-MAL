@@ -1,3 +1,5 @@
+import dns from "dns/promises";
+import net from "net";
 import environment from "../../../config/environment";
 import jobQueue from "../../../services/job-queue.service";
 import logger from "../../../utils/logger";
@@ -5,7 +7,10 @@ import User from "../../auth/models/user.model";
 import { sendEmail } from "../../auth/services/email.service";
 import { NotificationEvent } from "../constants/notification.constants";
 import PushSubscription from "../model/push-subscription.model";
-import { isSafePushEndpointUrl } from "../validations/notification.validation";
+import {
+  isPrivateOrLocalHost,
+  isSafePushEndpointUrl,
+} from "../validations/notification.validation";
 
 export interface SentPushRecord {
   userId: string;
@@ -93,6 +98,7 @@ async function deliverSinglePushSubscription(
     environment.PUSH_WEBHOOK_URL
   ) {
     // Re-validate endpoint right before webhook dispatch (guards mode switches from sandbox -> webhook).
+    // Note: webhook relay servers must still enforce SSRF protection on the outbound connection (no IP pinning here).
     if (
       !isSafePushEndpointUrl(sub.endpoint, {
         requireHttps: environment.NODE_ENV === "production",
@@ -104,6 +110,33 @@ async function deliverSinglePushSubscription(
         { $set: { isActive: false } },
       );
       return;
+    }
+
+    const parsedUrl = new URL(sub.endpoint);
+    const host = parsedUrl.hostname
+      .toLowerCase()
+      .replace(/^\[|\]$/g, "")
+      .replace(/\.+$/, "");
+    if (!net.isIP(host)) {
+      let resolved;
+      try {
+        resolved = await dns.lookup(host, { all: true });
+      } catch (dnsErr: any) {
+        // Never deactivate valid subscriptions on transient DNS failures.
+        throw new Error(
+          `Transient DNS failure resolving push host: ${dnsErr?.code || dnsErr?.message || "unknown"}`,
+        );
+      }
+      if (resolved.length === 0) {
+        throw new Error("Push host DNS lookup returned no addresses");
+      }
+      if (resolved.some((entry) => isPrivateOrLocalHost(entry.address))) {
+        await PushSubscription.updateOne(
+          { _id: sub._id } as any,
+          { $set: { isActive: false } },
+        );
+        return;
+      }
     }
 
     const headers: Record<string, string> = {
@@ -159,25 +192,25 @@ async function runExternalDispatch(notification: any): Promise<void> {
   const recipientId = String(notification.recipientId);
   const type = String(notification.type);
 
+  // Guard both email and push channels against deactivated or soft-deleted users.
+  const user: any = await User.findById(recipientId)
+    .select("email name isActive deletedAt")
+    .lean();
+  if (!user || user.isActive !== true || user.deletedAt !== null) {
+    return;
+  }
+
   const tasks: Promise<unknown>[] = [];
 
-  if (EMAIL_ELIGIBLE_EVENTS.has(type)) {
+  if (EMAIL_ELIGIBLE_EVENTS.has(type) && user.email) {
     tasks.push(
-      (async () => {
-        const user: any = await User.findById(recipientId)
-          .select("email name isActive deletedAt")
-          .lean();
-        if (!user || !user.email || user.isActive !== true || user.deletedAt !== null) {
-          return;
-        }
-        await retryAsync(() =>
-          sendEmail({
-            to: user.email,
-            subject: `[E-Mall] ${notification.title}`,
-            text: String(notification.message),
-          }),
-        );
-      })(),
+      retryAsync(() =>
+        sendEmail({
+          to: user.email,
+          subject: `[E-Mall] ${notification.title}`,
+          text: String(notification.message),
+        }),
+      ),
     );
   }
 

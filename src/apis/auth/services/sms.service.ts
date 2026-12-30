@@ -38,6 +38,7 @@ export async function sendSms(payload: SentSmsRecord): Promise<void> {
     const res = await fetch(environment.SMS_WEBHOOK_URL, {
       method: "POST",
       headers,
+      redirect: "error",
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(5000),
     });

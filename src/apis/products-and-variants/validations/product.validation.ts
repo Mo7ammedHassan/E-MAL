@@ -1,5 +1,20 @@
 import { z } from "zod";
 
+const RESERVED_FILTER_KEYS = new Set([
+  "storeId",
+  "shopId",
+  "category",
+  "search",
+  "minPrice",
+  "maxPrice",
+  "sort",
+  "page",
+  "limit",
+  "cursor",
+]);
+
+const SAFE_ATTRIBUTE_KEY_REGEX = /^[a-zA-Z0-9_-]{1,50}$/;
+
 // Filter/query params with bounded attribute keys/values to prevent oversized pipelines.
 export const filterProductsSchema = z
   .object({
@@ -19,4 +34,14 @@ export const filterProductsSchema = z
   .catchall(z.string().max(100, "Filter value is too long"))
   .refine((obj) => Object.keys(obj).length <= 20, {
     message: "Too many filter parameters",
-  });
+  })
+  .refine(
+    (obj) =>
+      Object.keys(obj).every(
+        (key) =>
+          RESERVED_FILTER_KEYS.has(key) || SAFE_ATTRIBUTE_KEY_REGEX.test(key),
+      ),
+    {
+      message: "Invalid filter parameter key",
+    },
+  );

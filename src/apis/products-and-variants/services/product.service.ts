@@ -300,8 +300,8 @@ const listProductsUncached = async (params: ListParams) => {
               as: "a",
               cond: {
                 $and: [
-                  { $eq: ["$$a.name", attribute.name] },
-                  { $in: ["$$a.value", attribute.values] },
+                  { $eq: ["$$a.name", { $literal: attribute.name }] },
+                  { $in: ["$$a.value", { $literal: attribute.values }] },
                 ],
               },
             },

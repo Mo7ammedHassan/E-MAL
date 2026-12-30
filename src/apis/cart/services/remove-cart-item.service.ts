@@ -12,23 +12,25 @@ export const removeCartItem = async (
   const filter = buildOwnerQuery(owner);
   const vid = toObjectId(String(variantId), "variantId");
 
-  const cart: any = await Cart.findOne(filter as any);
-  if (!cart) throw new AppError("Cart not found", 404);
+  const previous: any = await Cart.findOneAndUpdate(
+    { ...filter, "items.variantId": vid } as any,
+    { $pull: { items: { variantId: vid } } },
+    { returnDocument: "before" },
+  );
 
-  const before = cart.items.length;
-  const removed = cart.items.find(
-    (i: any) => i.variantId?.toString() === vid.toString(),
-  );
-  cart.items = cart.items.filter(
-    (i: any) => i.variantId?.toString() !== vid.toString(),
-  );
-  if (cart.items.length === before) {
+  if (!previous) {
+    const exists = await Cart.exists(filter as any);
+    if (!exists) throw new AppError("Cart not found", 404);
     throw new AppError("Item not found in cart", 404);
   }
 
-  await cart.save();
+  const removed = previous.items.find(
+    (i: any) => i.variantId?.toString() === vid.toString(),
+  );
   if (removed?.storeId) {
     await invalidateStoreDashboardCache(removed.storeId);
   }
-  return cart;
+
+  const updated = await Cart.findOne(filter as any);
+  return updated;
 };

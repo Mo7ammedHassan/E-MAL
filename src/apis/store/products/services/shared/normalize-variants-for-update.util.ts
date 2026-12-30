@@ -16,14 +16,24 @@ export const normalizeVariantsForUpdate = (
   }
 
   const existingById = new Map<string, any>(
-    (existingVariants || []).map((v: any) => [String(v._id), v]),
+    (existingVariants || []).map((v: any) => [String(v._id).toLowerCase(), v]),
   );
 
   const skuSet = new Set<string>();
+  const seenIds = new Set<string>();
   const normalized = variants.map((variant) => {
-    const existing = variant._id
-      ? existingById.get(String(variant._id))
-      : undefined;
+    let existing: any;
+    if (variant._id !== undefined) {
+      const idStr = String(variant._id).toLowerCase();
+      if (!existingById.has(idStr)) {
+        throw new AppError("Variant _id does not belong to this product", 400);
+      }
+      if (seenIds.has(idStr)) {
+        throw new AppError("Duplicate variant _id is not allowed", 400);
+      }
+      seenIds.add(idStr);
+      existing = existingById.get(idStr);
+    }
     const next = normalizeVariant(variant, true, existing);
     const skuKey = String(next.sku).toUpperCase();
     if (skuSet.has(skuKey)) {

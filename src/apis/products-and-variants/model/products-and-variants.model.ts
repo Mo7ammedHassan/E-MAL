@@ -180,6 +180,11 @@ productSchema.index({ isActive: 1, createdAt: -1, _id: -1 })
 
 productSchema.index({ isActive: 1, salesCount: -1, createdAt: -1 })
 
+productSchema.index(
+  { "variants._id": 1 },
+  { unique: true, partialFilterExpression: { "variants._id": { $type: "objectId" } } },
+)
+
 productSchema.index({ "variants._id": 1, isActive: 1 })
 
 productSchema.index(
