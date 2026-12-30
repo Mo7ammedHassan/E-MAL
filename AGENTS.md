@@ -20,7 +20,8 @@ For **every** batch (starting with **Batch 1**):
 4. **Verify:** Run `npx tsc --noEmit` (plus build/tests relevant to that batch) and confirm `0` errors.
 5. **Commit:** Create a clean `git commit` for that batch (do NOT `git push` unless the user explicitly asks). Update checkboxes/status in `memory/execution-backlog.md`.
 
-## Important Project Facts (Verified 2026-12-29)
+## Important Project Facts (Verified 2026-12-29; Restructured 2026-12-30)
+- **Repository layout:** Backend code, tests, OpenAPI specs, and scripts live under `backend/` (run `npm` commands from `backend/`); `frontend/` is reserved for the client web app; shared docs/diagrams/memory live at the repo root.
 - **Deployment scope:** User confirmed this project is **not going to production**. Keep advice practical and avoid unnecessary enterprise over-engineering while still writing clean, correct, secure code.
 - **TypeScript baseline:** `npx tsc --noEmit` passes with `0` errors (`strict: true`).
 - **Git / GitHub state:**

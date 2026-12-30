@@ -1,11 +1,11 @@
 node_modules/
 .env
-/dist
-/build
+.env.backup
+dist/
+build/
+coverage/
 *.tsbuildinfo
 *.log
 .DS_Store
-/coverage
-src/**/*.js
+backend/src/**/*.js
 .mongodb-data/
-.env.backup

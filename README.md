@@ -1,8 +1,10 @@
-# E-Mall Backend
+# E-Mall
 
-Multi-store mall e-commerce backend built with **Express 5**, **TypeScript (`strict: true`)**, **Mongoose 9**, **Zod 4**, and **Socket.IO**.
+Multi-store mall e-commerce platform organized into separate `backend/` and `frontend/` directories.
 
-Supports multi-store carts, single-order splitting with snapshots, inventory reservations, delivery OTP verification, double-entry wallets/escrow/ledger/commissions, payouts, COD settlement, guest sessions, notifications, caching, and async background jobs.
+- **`backend/`** — Express 5 + TypeScript (`strict: true`) + Mongoose 9 + Zod 4 + Socket.IO API (multi-store carts, split orders, inventory reservations, delivery OTP, double-entry wallets/escrow/ledger/commissions, payouts, COD settlement, guest sessions, caching, async job queue).
+- **`frontend/`** — Reserved for the client web application (see [frontend/README.md](frontend/README.md)).
+- **`docs/` & `drawio/`** — Visual flow guide, interactive 115-API canvas, overview diagram, and Draw.io XML.
 
 ## Prerequisites
 
@@ -14,14 +16,14 @@ Supports multi-store carts, single-order splitting with snapshots, inventory res
 
 ```bash
 git clone https://github.com/Mo7ammedHassan/E-MAL.git
-cd E-MAL
+cd E-MAL/backend
 npm install
 cp .env.example .env
 ```
 
 On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 
-1. **Start local MongoDB (Replica Set `rs0` on `127.0.0.1:27018`)** in its own terminal:
+1. **Start local MongoDB (Replica Set `rs0` on `127.0.0.1:27018`)** in its own terminal (from `backend/`):
    ```bash
    npm run db:local
    ```
@@ -38,14 +40,14 @@ On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
    ```
    The server starts at `http://localhost:4000` (health check: `GET /health`, readiness: `GET /ready`).
 
-> **Zero external keys required locally:** `PAYMENT_GATEWAY_MODE`, `SMS_PROVIDER_MODE`, and `PUSH_PROVIDER_MODE` all default to `sandbox` in `.env.example`.
+> **Zero external keys required locally:** `PAYMENT_GATEWAY_MODE`, `SMS_PROVIDER_MODE`, and `PUSH_PROVIDER_MODE` all default to `sandbox` in `backend/.env.example`.
 
-## Scripts
+## Backend Scripts (run inside `backend/`)
 
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start dev server with hot reload (`tsx watch`) |
-| `npm run build` | Compile TypeScript to `dist/` and copy email templates |
+| `npm run build` | Compile TypeScript to `backend/dist/` and copy email templates |
 | `npm start` | Run compiled production build (`dist/app.js`) |
 | `npm run typecheck` | Run `tsc --noEmit` |
 | `npm test` | Run full Vitest integration test suite (**23 files / 84 tests**, uses `e-mall-test` DB) |
@@ -53,7 +55,7 @@ On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 | `npm run db:seed` | Seed sample stores, categories, products, and users |
 | `npm run db:sync-indexes` | Sync all Mongoose indexes |
 | `npm run db:audit-plans` | Run `explain("executionStats")` plan audit on hot queries |
-| `npm run openapi:generate` | Regenerate `swagger/e-mall.openapi.json` (96 paths / 115 operations) |
+| `npm run openapi:generate` | Regenerate `backend/swagger/e-mall.openapi.json` (96 paths / 115 operations) |
 | `npm run perf:bench` / `npm run perf:suite` | Run `autocannon` load / stress / spike / soak benchmarks |
 
 ## Security Highlights
@@ -67,7 +69,7 @@ On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
 ## API Documentation & Flow Diagrams
 
 - **Interactive Swagger UI (dev only):** `http://localhost:4000/api-docs`
-- **OpenAPI 3.1 Spec:** [swagger/e-mall.openapi.json](swagger/e-mall.openapi.json)
+- **OpenAPI 3.1 Spec:** [backend/swagger/e-mall.openapi.json](backend/swagger/e-mall.openapi.json)
 - **Visual Flow Guide:** [docs/e-mall-flow-guide.md](docs/e-mall-flow-guide.md)
 - **Interactive API Canvas (115 endpoints):** [docs/e-mall-api-canvas.html](docs/e-mall-api-canvas.html)
 - **Overview Diagram:** [docs/e-mall-complete-flow.png](docs/e-mall-complete-flow.png)
